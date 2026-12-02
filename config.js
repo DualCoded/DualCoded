@@ -14,6 +14,8 @@ window.DC_CONFIG = {
   DEPOP_SHOP: "https://www.depop.com/harrisone20/",
   // shown until the live numbers load (the Depop sync keeps the live ones up to date)
   DEPOP_STATS: { rating: 5, reviews: 16, sold: 48 },
+  // sales that aren't on Depop, added to the Depop count for the "sold" total (update these by hand)
+  SOLD_ELSEWHERE: { vinted: 3, in_person: 23 },
 
   SIDES: {
     "508": {
