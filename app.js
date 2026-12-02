@@ -614,14 +614,15 @@
         <img src="${esc(i.photos?.[0] || "")}" alt="" loading="lazy" referrerpolicy="no-referrer"><span>SOLD</span>
         <p>${esc(i.title)}</p>${money(i.price) ? `<small>Sold for ${money(i.price)}</small>` : ""}</button>`).join("")
       + (all.length > SOLD_MAX || STATS ? `<a class="sold-more" href="${esc(C.DEPOP_SHOP)}" target="_blank" rel="noopener">
-        <b>${totalSold(STATS) || all.length}</b><span>sold online &amp; in person</span><em>See them on Depop ↗</em></a>` : "");
+        <b>${soldOnline(STATS) || all.length}</b><span>sold online${soldInPerson() ? ` · ${soldInPerson()} in person` : ""}</span><em>See them on Depop ↗</em></a>` : "");
   }
   $("#soldRow").addEventListener("click", e => { const b = e.target.closest(".sold-item"); if (b) openItemNav(b.dataset.id); });
 
   // ======================= DEPOP RATING / SOLD =======================
   let STATS = null;
-  // everything sold: Depop (live from the sync) + Vinted + in person (config SOLD_ELSEWHERE)
-  const totalSold = s => s ? (Number(s.sold) || 0) + Object.values(C.SOLD_ELSEWHERE || {}).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
+  // sold online = Depop (live from the sync) + Vinted; in person kept separate (config SOLD_ELSEWHERE)
+  const soldOnline = s => s ? (Number(s.sold) || 0) + (Number(C.SOLD_ELSEWHERE?.vinted) || 0) : 0;
+  const soldInPerson = () => Number(C.SOLD_ELSEWHERE?.in_person) || 0;
   function stars(r) {
     const pct = Math.max(0, Math.min(5, Number(r) || 0)) / 5 * 100;
     return `<span class="stars" aria-hidden="true"><span>★★★★★</span><span class="stars-on" style="width:${pct}%">★★★★★</span></span>`;
@@ -630,11 +631,11 @@
     if (!s) return;
     STATS = s;
     const r = Number(s.rating);
-    const total = totalSold(s);
-    $("#landWho").innerHTML = `<a href="${esc(C.DEPOP_SHOP)}" target="_blank" rel="noopener" aria-label="Rated ${r.toFixed(1)} out of 5 from ${s.reviews} reviews, ${total} sold online and in person">
+    const online = soldOnline(s), inPerson = soldInPerson();
+    $("#landWho").innerHTML = `<a href="${esc(C.DEPOP_SHOP)}" target="_blank" rel="noopener" aria-label="Rated ${r.toFixed(1)} out of 5 from ${s.reviews} reviews, ${online} sold online, ${inPerson} sold in person">
       <span class="ls-line">${stars(r)}<b>${r.toFixed(1)}</b><span class="ls-dim">${s.reviews} reviews</span></span>
-      <span class="ls-line"><b>${total}</b> sold online &amp; in person</span></a>`;
-    $("#soldCount").textContent = `· ${total} sold`;
+      <span class="ls-line"><b>${online}</b> sold online${inPerson ? ` <span class="ls-dim">·</span> <b>${inPerson}</b> in person` : ""}</span></a>`;
+    $("#soldCount").textContent = `· ${online} sold online${inPerson ? ` · ${inPerson} in person` : ""}`;
     renderTicker(s.recent);
   }
 
@@ -798,7 +799,7 @@
     // proof where the decision happens: the shop's Depop record + this side's promise
     if (i.status !== "sold" && STATS) {
       const r = Number(STATS.rating);
-      acts.push(`<p class="m-trust"><span><span class="m-stars" aria-hidden="true">★★★★★</span> <b>${r.toFixed(1)}</b> · ${esc(STATS.reviews)} reviews</span><span><b>${esc(totalSold(STATS))}</b> sold</span>${C.PROMISE[i.side] ? `<span>✓ ${esc(C.PROMISE[i.side])}</span>` : ""}</p>`);
+      acts.push(`<p class="m-trust"><span><span class="m-stars" aria-hidden="true">★★★★★</span> <b>${r.toFixed(1)}</b> · ${esc(STATS.reviews)} reviews</span><span><b>${esc(soldOnline(STATS))}</b> sold online</span>${soldInPerson() ? `<span><b>${soldInPerson()}</b> in person</span>` : ""}${C.PROMISE[i.side] ? `<span>✓ ${esc(C.PROMISE[i.side])}</span>` : ""}</p>`);
     }
     $("#mActions").innerHTML = acts.join("");
     if (st.side === "all" || view === "map") theme(i.side);
