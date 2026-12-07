@@ -452,7 +452,6 @@
         <p class="card-brand">${esc(i.brand)}</p>
         <h3 class="card-title">${esc(i.title)}</h3>
         ${vintage ? "" : `<div class="card-meta"><span>${esc(i.size)}</span><b>${money(i.price)}</b></div>`}
-        ${freeShip(i) ? `<p class="card-ship">Free shipping</p>` : ""}
       </div></article>`;
   }
 
@@ -788,7 +787,7 @@
     $("#galTrack").scrollLeft = 0;
     $("#mSide").innerHTML = `${esc(i.brand || "")}${i.brand ? " · " : ""}from <b>${esc(s?.owner || "")}</b>'s side (${esc(i.side)})`;
     $("#mTitle").textContent = i.title || "";
-    $("#mPrice").innerHTML = i.status === "sold" ? "Sold" : `${money(i.price)}${freeShip(i) ? ` <span class="m-free">Free shipping</span>` : ""}`;
+    $("#mPrice").textContent = i.status === "sold" ? "Sold" : money(i.price);
     $("#mOffer").hidden = i.status === "sold";
     const specs = [["Size", i.size], ["Condition", i.condition], ["Measurements", i.measurements], ["Status", i.status === "hold" ? "On hold" : ""]];
     $("#mSpecs").innerHTML = specs.filter(x => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
@@ -873,7 +872,6 @@
         ["Hoodies", "Bottoms"].includes(i.category)) return S.medium;
     return S.small;
   }
-  function freeShip(i) { return i.status === "available" && Number(i.price) >= ((C.SHIPPING || {}).free_over || Infinity); }
   const DOWN = "Card checkout is down right now: DM us on Instagram to buy.";
   // ids -> {url} (409 carries "unavailable": the pieces that sold meanwhile)
   async function checkout(ids) {
@@ -1141,6 +1139,8 @@
   addEventListener("popstate", route);
 
   // ======================= BOOT =======================
+  // one site-wide free-shipping line instead of a tag on every piece
+  if ((C.SHIPPING || {}).free_over) $("#shipStrip").textContent = `Free shipping on orders $${C.SHIPPING.free_over}+`;
   map = buildMap();
   DC.list().then(items => { ITEMS = items || []; computeJustSold(); }).catch(err => { console.error("Inventory failed to load", err); ITEMS = []; })
     .then(() => {

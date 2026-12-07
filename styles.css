@@ -501,11 +501,7 @@ body[data-theme="508"] .m-trust, body[data-theme="508"] .m-offer { font-family: 
 }
 
 /* ================= FREE SHIPPING + CART ================= */
-.card-ship { margin: 6px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: #7dffb0; }
-body[data-theme="508"] .card-ship { color: #2f6b3f; }
-.m-free { display: inline-block; vertical-align: middle; margin-left: 10px; padding: 3px 8px; font-family: var(--sans); font-size: 12px; font-weight: 600; letter-spacing: .02em;
-  color: #7dffb0; border: 1px solid #2f7a4d; }
-body[data-theme="508"] .m-free { color: #2f6b3f; border-color: #2f6b3f; }
+.ship-strip { margin: 0; padding: 8px 16px; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--bg); background: var(--ink); }
 .head-right { justify-self: end; display: flex; align-items: center; gap: 18px; }
 .head-cart { font-size: 13px; font-weight: 600; color: var(--ink); padding: 4px 0; }
 .head-cart b { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 4px; padding: 0 5px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: 11px; }
