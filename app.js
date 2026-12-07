@@ -805,7 +805,8 @@
       if (C.DEPOP_BUY && i.depop_url) acts.push(`<a class="btn${i.status === "available" && (C.CARD_CHECKOUT || i.square_url) ? "" : " primary"}" href="${esc(i.depop_url)}" target="_blank" rel="noopener">Buy on Depop<span class="btn-sub">Protected checkout · Depop buyer protection</span></a>`);
     }
     const otherBuy = i.status === "available" && (C.CARD_CHECKOUT || i.square_url || (C.DEPOP_BUY && i.depop_url));
-    acts.push(`<a class="btn${i.status !== "sold" && !otherBuy ? " primary" : ""}" href="${DM_URL}" target="_blank" rel="noopener">${i.status === "sold" || otherBuy ? "Ask about it on Instagram" : "DM us on Instagram to buy"}</a>`);
+    // pieces you can buy here skip the DM button (the "Offers welcome" line above still links to Instagram)
+    if (!otherBuy) acts.push(`<a class="btn${i.status !== "sold" ? " primary" : ""}" href="${DM_URL}" target="_blank" rel="noopener">${i.status === "sold" ? "Ask about it on Instagram" : "DM us on Instagram to buy"}</a>`);
     // proof where the decision happens: the shop's Depop record + this side's promise
     if (i.status !== "sold" && STATS) {
       const r = Number(STATS.rating);
