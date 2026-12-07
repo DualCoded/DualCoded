@@ -20,7 +20,7 @@ window.DC_CONFIG = {
   // a piece with its own square_url link always shows the button. Shipping must match square-checkout.ts.
   CARD_CHECKOUT: true,
   DEPOP_BUY: false,          // "Buy on Depop" button in the item popup (replaced by card checkout 12-07)
-  SHIPPING: { small: 2.00, medium: 7.99, jacket: 11.99, shoes: 12.99, free_over: 150 },
+  SHIPPING: { small: 5.99, medium: 8.99, jacket: 12.99, shoes: 14.99, free_over: 150 },
 
   SIDES: {
     "508": {
