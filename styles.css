@@ -528,6 +528,15 @@ body[data-theme="508"] .m-trust, body[data-theme="508"] .m-offer { font-family: 
 .cart-line { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
 .cart-total { padding-top: 8px; border-top: 1px dashed var(--line); font-size: 16px; font-weight: 700; }
 .cart-note { margin: 0; font-size: 12px; color: var(--mute); line-height: 1.5; }
+/* delivery choice: ship it / free campus delivery */
+.deliv-wrap { display: grid; gap: 6px; }
+.deliv { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); }
+.deliv button { padding: 11px 8px; font-size: 13px; font-weight: 600; color: var(--mute); transition: background-color .2s, color .2s; }
+.deliv button + button { border-left: 1px solid var(--line); }
+.deliv button[aria-checked="true"] { background: var(--ink); color: var(--bg); }
+.deliv button span { margin-left: 4px; font-size: 11px; font-weight: 700; color: #2fbf6b; }
+.deliv button[aria-checked="true"] span { color: inherit; opacity: .75; }
+.deliv-note { margin: 0; font-size: 12px; color: var(--mute); line-height: 1.5; }
 @media (max-width: 760px) {
   .head-right { gap: 12px; }
   .cart-panel { width: 100%; }

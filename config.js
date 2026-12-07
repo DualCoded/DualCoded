@@ -21,6 +21,8 @@ window.DC_CONFIG = {
   CARD_CHECKOUT: true,
   DEPOP_BUY: false,          // "Buy on Depop" button in the item popup (replaced by card checkout 12-07)
   SHIPPING: { small: 5.99, medium: 8.99, jacket: 12.99, shoes: 14.99, extra: 3.00, free_over: 150 },   // cart: per side, biggest fee + extra per added piece
+  // free campus delivery to the buyer's dorm (both sides). name: the school, shown as "We're students at <name>" (blank = not shown)
+  CAMPUS: { on: true, name: "" },
 
   SIDES: {
     "508": {

@@ -779,6 +779,7 @@
 
   function openItem(id, fromCard) {
     const i = ITEMS.find(x => String(x.id) === String(id));
+    curItem = i;
     if (!i) { closeModal(); return; }
     const s = SIDES[i.side];
     const photos = (i.photos || []).filter(Boolean);
@@ -796,6 +797,7 @@
     if (i.status === "sold") acts.push(`<p class="m-soldnote">This one sold. DM us, we might have something close.</p>`);
     else {
       if (i.status === "available" && (C.CARD_CHECKOUT || i.square_url)) {
+        acts.push(delivHTML());
         acts.push(`<button class="btn primary" data-card="${esc(i.id)}">Buy now<span class="btn-sub">Secure checkout by Square</span></button>`);
         if (!i.square_url) acts.push(cartBtnHTML(i));
       }
@@ -876,7 +878,7 @@
   // ids -> {url} (409 carries "unavailable": the pieces that sold meanwhile)
   async function checkout(ids) {
     const r = await fetch(`${C.SUPABASE_URL}/functions/v1/square-checkout`, {
-      method: "POST", body: JSON.stringify({ ids }),
+      method: "POST", body: JSON.stringify({ ids, delivery: isCampus() ? "campus" : "ship" }),
       headers: { "Content-Type": "application/json", apikey: C.SUPABASE_ANON_KEY, Authorization: `Bearer ${C.SUPABASE_ANON_KEY}` },
     });
     const out = await r.json().catch(() => ({}));
@@ -884,10 +886,35 @@
     return out;
   }
   const failMsg = err => err instanceof TypeError ? DOWN : err.message;
+
+  // ---- delivery: ship it, or free campus delivery to the buyer's dorm (config CAMPUS). Remembered in this browser. ----
+  const DELIV_KEY = "dc_delivery";
+  let curItem = null;
+  let DELIVERY = "ship";
+  try { DELIVERY = localStorage.getItem(DELIV_KEY) === "campus" ? "campus" : "ship"; } catch (e) {}
+  const isCampus = () => !!C.CAMPUS?.on && DELIVERY === "campus";
+  function delivHTML() {
+    if (!C.CAMPUS?.on) return "";
+    const c = isCampus(), where = C.CAMPUS.name ? ` at ${esc(C.CAMPUS.name)}` : "";
+    return `<div class="deliv-wrap"><div class="deliv" role="radiogroup" aria-label="Delivery">
+      <button type="button" role="radio" aria-checked="${!c}" data-deliv="ship">Ship it</button>
+      <button type="button" role="radio" aria-checked="${c}" data-deliv="campus">Campus delivery <span>Free</span></button></div>
+      ${c ? `<p class="deliv-note">We're students${where}: we'll drop it at your dorm. Add your dorm and room at checkout.</p>` : ""}</div>`;
+  }
+  function setDelivery(v) {
+    DELIVERY = v === "campus" ? "campus" : "ship";
+    try { localStorage.setItem(DELIV_KEY, DELIVERY); } catch (e) {}
+    const w = $("#mActions .deliv-wrap");
+    if (w) w.outerHTML = delivHTML();
+    if (modalOpen && curItem) itemMeter(curItem, false);
+    if (cartOpen) renderCart();
+  }
   $("#mActions").addEventListener("click", async e => {
     const add = e.target.closest("[data-add]");
     if (add) { const it = ITEMS.find(x => String(x.id) === add.dataset.add), n0 = CART.length; addToCart(add.dataset.add); add.outerHTML = cartBtnHTML(it); if (CART.length > n0) flyToCart(n0, CART.length); itemMeter(it, true); return; }
     if (e.target.closest("[data-opencart]")) { openCart(); return; }
+    const dv = e.target.closest("[data-deliv]");
+    if (dv) { setDelivery(dv.dataset.deliv); return; }
     const b = e.target.closest("[data-card]"); if (!b || b.disabled) return;
     const it = ITEMS.find(x => String(x.id) === b.dataset.card);
     if (it?.square_url) { location.href = it.square_url; return; }
@@ -959,15 +986,18 @@
       return;
     }
     const sub = items.reduce((s, i) => s + Number(i.price), 0);
-    const ship = cartShipping(items);
+    const campus = isCampus();
+    const ship = campus ? { total: 0, per: [] } : cartShipping(items);
     const two = ship.per.length > 1;
-    const shipLines = ship.per.map(p => `<div class="cart-line"><span>Shipping${two ? ` from ${esc(p.side)} (${esc(SIDES[p.side]?.owner || "")})` : ""}</span><span>${p.free ? "Free" : money2(p.fee)}</span></div>`).join("");
+    const shipLines = campus ? `<div class="cart-line"><span>Campus delivery</span><span>Free</span></div>`
+      : ship.per.map(p => `<div class="cart-line"><span>Shipping${two ? ` from ${esc(p.side)} (${esc(SIDES[p.side]?.owner || "")})` : ""}</span><span>${p.free ? "Free" : money2(p.fee)}</span></div>`).join("");
     body.innerHTML = `${cartNote ? `<p class="m-cardmsg">${esc(cartNote)}</p>` : ""}
       <ul class="cart-list">${items.map(i => `<li>
         <img src="${esc(i.photos?.[0] || "")}" alt="" referrerpolicy="no-referrer">
         <div><a href="#/item/${encodeURIComponent(i.id)}" data-cartitem>${esc(i.title)}</a><span>${esc(i.size || "")}${i.size ? " · " : ""}${esc(i.side)}</span></div>
         <b>${money(i.price)}</b>
         <button class="cart-rm" data-rm="${esc(i.id)}" aria-label="Remove ${esc(i.title)}">Remove</button></li>`).join("")}</ul>
+      ${delivHTML()}
       ${ship.per.map(p => meterHTML(p, two)).join("")}
       <div class="cart-sum">
         <div class="cart-line"><span>Subtotal</span><span>${money2(sub)}</span></div>
@@ -1002,6 +1032,8 @@
   $("#headCart").addEventListener("click", openCart);
   $("#cart").addEventListener("click", async e => {
     if (e.target.closest("[data-cartclose]")) { closeCart(); return; }
+    const dv = e.target.closest("[data-deliv]");
+    if (dv) { setDelivery(dv.dataset.deliv); return; }
     const rm = e.target.closest("[data-rm]");
     if (rm) { removeFromCart(rm.dataset.rm); return; }
     if (e.target.closest("[data-cartitem]")) { closeCart(); return; }   // the link opens the piece
@@ -1105,7 +1137,7 @@
   // where adding this piece would land if it isn't in the cart yet
   function itemMeter(i, animate) {
     const box = $("#mActions"); box.querySelectorAll(".m-meter").forEach(e => e.remove());
-    if (!i || i.status !== "available" || !CART.length) return;
+    if (!i || i.status !== "available" || !CART.length || isCampus()) return;
     const all = CART.map(id => ITEMS.find(x => String(x.id) === id)).filter(Boolean);
     const mine = all.filter(x => x.side === i.side);
     const goal = (C.SHIPPING || {}).free_over || 150;
