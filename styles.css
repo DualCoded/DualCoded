@@ -407,6 +407,13 @@ button.btn:disabled { opacity: .7; cursor: progress; }
   padding: 16px 18px; background: #0f2a1a; color: #e9f7ee; border: 1px solid #2f7a4d; border-radius: 10px; font-size: 14px; line-height: 1.5;
   box-shadow: 0 14px 40px rgba(0,0,0,.35); }
 .paid-toast b { color: #7dffb0; } .paid-toast a { color: #7dffb0; }
+.card-zip { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); }
+.card-zip label { font-size: 13px; color: var(--mute); }
+.cz-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.cz-row input { font: inherit; font-size: 16px; padding: 12px; border: 1px solid var(--line); background: transparent; color: var(--ink); min-width: 0; }
+.cz-row .btn { width: auto; padding: 12px 16px; }
+.cz-out { margin: 0; font-size: 14px; } .cz-out:empty { display: none; }
+.cz-total { display: block; margin-top: 4px; font-size: 13px; color: var(--mute); }
 .m-offer { margin: -16px 0 22px; font-size: 13px; color: var(--mute); }
 .m-offer b { color: var(--ink); font-weight: 600; }
 .m-trust { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 0; font-size: 13px; color: var(--mute); }

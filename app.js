@@ -797,7 +797,7 @@
     else {
       if (i.status === "available" && (C.CARD_CHECKOUT || i.square_url)) {
         const ship = shippingFor(i);
-        acts.push(`<button class="btn primary" data-card="${esc(i.id)}">Buy with card<span class="btn-sub">Secure checkout by Square · ${ship ? "shipping added at checkout" : "free shipping"}</span></button>`);
+        acts.push(`<button class="btn primary" data-card="${esc(i.id)}">Buy with card<span class="btn-sub">Secure checkout by Square · ${ship ? "shipping priced to your ZIP" : "free shipping"}</span></button>`);
       }
       // "Buy on Depop" (config DEPOP_BUY can turn it off)
       if (C.DEPOP_BUY && i.depop_url) acts.push(`<a class="btn${i.status === "available" && (C.CARD_CHECKOUT || i.square_url) ? "" : " primary"}" href="${esc(i.depop_url)}" target="_blank" rel="noopener">Buy on Depop<span class="btn-sub">Protected checkout · Depop buyer protection</span></a>`);
@@ -870,26 +870,55 @@
         ["Hoodies", "Bottoms"].includes(i.category)) return S.medium;
     return S.small;
   }
+  // step 1: the buyer's ZIP (remembered) -> step 2: the real shipping price -> step 3: Square's checkout
+  const ZIP_KEY = "dc_zip";
+  const savedZip = () => { try { return localStorage.getItem(ZIP_KEY) || ""; } catch (e) { return ""; } };
+  async function checkout(id, zip) {
+    const r = await fetch(`${C.SUPABASE_URL}/functions/v1/square-checkout`, {
+      method: "POST", body: JSON.stringify({ id, zip }),
+      headers: { "Content-Type": "application/json", apikey: C.SUPABASE_ANON_KEY, Authorization: `Bearer ${C.SUPABASE_ANON_KEY}` },
+    });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok || !out.url) throw new Error(out.error || "Card checkout is down right now: DM us on Instagram to buy.");
+    return out;
+  }
+  const failMsg = err => err instanceof TypeError ? "Card checkout is down right now: DM us on Instagram to buy." : err.message;
   $("#mActions").addEventListener("click", async e => {
     const b = e.target.closest("[data-card]"); if (!b) return;
     const it = ITEMS.find(x => String(x.id) === b.dataset.card);
     if (it?.square_url) { location.href = it.square_url; return; }
-    const was = b.innerHTML;
-    b.disabled = true; b.innerHTML = `Opening secure checkout…<span class="btn-sub">Square</span>`;
-    try {
-      const r = await fetch(`${C.SUPABASE_URL}/functions/v1/square-checkout`, {
-        method: "POST", body: JSON.stringify({ id: b.dataset.card }),
-        headers: { "Content-Type": "application/json", apikey: C.SUPABASE_ANON_KEY, Authorization: `Bearer ${C.SUPABASE_ANON_KEY}` },
-      });
-      const out = await r.json().catch(() => ({}));
-      if (!r.ok || !out.url) throw new Error(out.error || "Card checkout is down right now: DM us on Instagram to buy.");
-      location.href = out.url;
-    } catch (err) {
-      b.disabled = false; b.innerHTML = was;
-      const msg = err instanceof TypeError ? "Card checkout is down right now: DM us on Instagram to buy." : err.message;  // network
-      b.parentElement.querySelector(".m-cardmsg")?.remove();
-      b.insertAdjacentHTML("afterend", `<p class="m-cardmsg">${esc(msg)}</p>`);
+    if (it && shippingFor(it) === 0) {   // free shipping: no ZIP needed, straight to checkout
+      b.disabled = true; b.innerHTML = `Opening secure checkout…<span class="btn-sub">Square</span>`;
+      try { location.href = (await checkout(it.id, "")).url; }
+      catch (err) { b.disabled = false; b.innerHTML = `Buy with card<span class="btn-sub">Secure checkout by Square · free shipping</span>`; b.insertAdjacentHTML("afterend", `<p class="m-cardmsg">${esc(failMsg(err))}</p>`); }
+      return;
     }
+    const box = document.createElement("form");
+    box.className = "card-zip";
+    box.innerHTML = `<label for="cardZip">Where's it going? Your ZIP code gets the exact shipping price.</label>
+      <div class="cz-row"><input id="cardZip" inputmode="numeric" autocomplete="postal-code" maxlength="5" placeholder="ZIP code" value="${esc(savedZip())}">
+      <button class="btn primary" type="submit">Get shipping</button></div><p class="cz-out" aria-live="polite"></p>`;
+    b.replaceWith(box);
+    const inp = box.querySelector("input"), go = box.querySelector("button"), outEl = box.querySelector(".cz-out");
+    inp.focus();
+    box.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const zip = inp.value.trim();
+      if (!/^\d{5}$/.test(zip)) { outEl.className = "cz-out m-cardmsg"; outEl.textContent = "Enter a 5-digit US ZIP code."; return; }
+      try { localStorage.setItem(ZIP_KEY, zip); } catch (e2) {}
+      go.disabled = true; go.textContent = "Getting price…"; outEl.className = "cz-out"; outEl.textContent = "";
+      try {
+        const out = await checkout(it.id, zip);
+        const ship = Number(out.shipping) || 0;
+        outEl.innerHTML = `Shipping to ${esc(zip)}: <b>${ship ? "$" + ship.toFixed(2) : "free"}</b>${out.service && !/flat|free/.test(out.service) ? ` · ${esc(out.service)}` : ""}
+          <span class="cz-total">Total ${money(Number(it.price) + ship)}</span>`;
+        go.outerHTML = `<a class="btn primary" href="${esc(out.url)}">Continue to checkout<span class="btn-sub">Secure checkout by Square</span></a>`;
+        inp.disabled = true;
+      } catch (err) {
+        go.disabled = false; go.textContent = "Get shipping";
+        outEl.className = "cz-out m-cardmsg"; outEl.textContent = failMsg(err);
+      }
+    });
   });
   // back from Square after paying: say thanks (the payment marks the piece sold on its own)
   function thanks() {
