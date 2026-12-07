@@ -895,11 +895,10 @@
   const isCampus = () => !!C.CAMPUS?.on && DELIVERY === "campus";
   function delivHTML() {
     if (!C.CAMPUS?.on) return "";
-    const c = isCampus(), where = C.CAMPUS.name ? ` at ${esc(C.CAMPUS.name)}` : "";
+    const c = isCampus(), only = C.CAMPUS.name ? `${esc(C.CAMPUS.name)} only · ` : "";
     return `<div class="deliv-wrap"><div class="deliv" role="radiogroup" aria-label="Delivery">
       <button type="button" role="radio" aria-checked="${!c}" data-deliv="ship">Ship it</button>
-      <button type="button" role="radio" aria-checked="${c}" data-deliv="campus">Campus delivery <span>Free</span></button></div>
-      ${c ? `<p class="deliv-note">We're students${where}: we'll drop it at your dorm. Add your dorm and room at checkout.</p>` : ""}</div>`;
+      <button type="button" role="radio" aria-checked="${c}" data-deliv="campus">Campus delivery <span>${only}Free</span></button></div></div>`;
   }
   function setDelivery(v) {
     DELIVERY = v === "campus" ? "campus" : "ship";
@@ -989,7 +988,7 @@
     const campus = isCampus();
     const ship = campus ? { total: 0, per: [] } : cartShipping(items);
     const two = ship.per.length > 1;
-    const shipLines = campus ? `<div class="cart-line"><span>Campus delivery</span><span>Free</span></div>`
+    const shipLines = campus ? `<div class="cart-line"><span>${C.CAMPUS.name ? `${esc(C.CAMPUS.name)} campus delivery` : "Campus delivery"}</span><span>Free</span></div>`
       : ship.per.map(p => `<div class="cart-line"><span>Shipping${two ? ` from ${esc(p.side)} (${esc(SIDES[p.side]?.owner || "")})` : ""}</span><span>${p.free ? "Free" : money2(p.fee)}</span></div>`).join("");
     body.innerHTML = `${cartNote ? `<p class="m-cardmsg">${esc(cartNote)}</p>` : ""}
       <ul class="cart-list">${items.map(i => `<li>

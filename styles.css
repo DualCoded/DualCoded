@@ -534,7 +534,7 @@ body[data-theme="508"] .m-trust, body[data-theme="508"] .m-offer { font-family: 
 .deliv button { padding: 11px 8px; font-size: 13px; font-weight: 600; color: var(--mute); transition: background-color .2s, color .2s; }
 .deliv button + button { border-left: 1px solid var(--line); }
 .deliv button[aria-checked="true"] { background: var(--ink); color: var(--bg); }
-.deliv button span { margin-left: 4px; font-size: 11px; font-weight: 700; color: #2fbf6b; }
+.deliv button span { display: block; margin-top: 2px; font-size: 11px; font-weight: 700; color: #2fbf6b; }
 .deliv button[aria-checked="true"] span { color: inherit; opacity: .75; }
 .deliv-note { margin: 0; font-size: 12px; color: var(--mute); line-height: 1.5; }
 @media (max-width: 760px) {
