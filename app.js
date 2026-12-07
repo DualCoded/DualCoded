@@ -799,9 +799,11 @@
         const ship = shippingFor(i);
         acts.push(`<button class="btn primary" data-card="${esc(i.id)}">Buy with card<span class="btn-sub">Secure checkout by Square · ${ship ? `+${money(ship)} shipping` : "free shipping"}</span></button>`);
       }
-      if (i.depop_url) acts.push(`<a class="btn${i.status === "available" && (C.CARD_CHECKOUT || i.square_url) ? "" : " primary"}" href="${esc(i.depop_url)}" target="_blank" rel="noopener">Buy on Depop<span class="btn-sub">Protected checkout · Depop buyer protection</span></a>`);
+      // "Buy on Depop" is off (config DEPOP_BUY): buyers check out by card here, or DM
+      if (C.DEPOP_BUY && i.depop_url) acts.push(`<a class="btn${i.status === "available" && (C.CARD_CHECKOUT || i.square_url) ? "" : " primary"}" href="${esc(i.depop_url)}" target="_blank" rel="noopener">Buy on Depop<span class="btn-sub">Protected checkout · Depop buyer protection</span></a>`);
     }
-    acts.push(`<a class="btn${i.status !== "sold" && !i.depop_url ? " primary" : ""}" href="${DM_URL}" target="_blank" rel="noopener">${i.status === "sold" || i.depop_url ? "Ask about it on Instagram" : "DM us on Instagram to buy"}</a>`);
+    const otherBuy = i.status === "available" && (C.CARD_CHECKOUT || i.square_url || (C.DEPOP_BUY && i.depop_url));
+    acts.push(`<a class="btn${i.status !== "sold" && !otherBuy ? " primary" : ""}" href="${DM_URL}" target="_blank" rel="noopener">${i.status === "sold" || otherBuy ? "Ask about it on Instagram" : "DM us on Instagram to buy"}</a>`);
     // proof where the decision happens: the shop's Depop record + this side's promise
     if (i.status !== "sold" && STATS) {
       const r = Number(STATS.rating);
@@ -880,11 +882,11 @@
         headers: { "Content-Type": "application/json", apikey: C.SUPABASE_ANON_KEY, Authorization: `Bearer ${C.SUPABASE_ANON_KEY}` },
       });
       const out = await r.json().catch(() => ({}));
-      if (!r.ok || !out.url) throw new Error(out.error || "Card checkout is down right now: try Depop or DM us.");
+      if (!r.ok || !out.url) throw new Error(out.error || "Card checkout is down right now: DM us on Instagram to buy.");
       location.href = out.url;
     } catch (err) {
       b.disabled = false; b.innerHTML = was;
-      const msg = err instanceof TypeError ? "Card checkout is down right now: try Depop or DM us." : err.message;  // network
+      const msg = err instanceof TypeError ? "Card checkout is down right now: DM us on Instagram to buy." : err.message;  // network
       b.parentElement.querySelector(".m-cardmsg")?.remove();
       b.insertAdjacentHTML("afterend", `<p class="m-cardmsg">${esc(msg)}</p>`);
     }
