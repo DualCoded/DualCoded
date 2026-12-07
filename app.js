@@ -811,6 +811,7 @@
       acts.push(`<p class="m-trust"><span><span class="m-stars" aria-hidden="true">★★★★★</span> <b>${r.toFixed(1)}</b> · ${esc(STATS.reviews)} reviews</span><span><b>${esc(soldOnline(STATS))}</b> sold online</span>${soldInPerson() ? `<span><b>${soldInPerson()}</b> in person</span>` : ""}${C.PROMISE[i.side] ? `<span>✓ ${esc(C.PROMISE[i.side])}</span>` : ""}</p>`);
     }
     $("#mActions").innerHTML = acts.join("");
+    itemMeter(i, false);
     if (st.side === "all" || view === "map") theme(i.side);
     const m = $("#modal");
     m.hidden = false;
@@ -887,7 +888,7 @@
   const failMsg = err => err instanceof TypeError ? DOWN : err.message;
   $("#mActions").addEventListener("click", async e => {
     const add = e.target.closest("[data-add]");
-    if (add) { addToCart(add.dataset.add); add.outerHTML = cartBtnHTML(ITEMS.find(x => String(x.id) === add.dataset.add)); return; }
+    if (add) { const it = ITEMS.find(x => String(x.id) === add.dataset.add), n0 = CART.length; addToCart(add.dataset.add); add.outerHTML = cartBtnHTML(it); if (CART.length > n0) flyToCart(n0, CART.length); itemMeter(it, true); return; }
     if (e.target.closest("[data-opencart]")) { openCart(); return; }
     const b = e.target.closest("[data-card]"); if (!b || b.disabled) return;
     const it = ITEMS.find(x => String(x.id) === b.dataset.card);
@@ -920,7 +921,6 @@
     if (inCart(id) || CART.length >= CART_MAX) return;
     CART.push(String(id)); saveCart();
     const btn = $("#headCart");
-    if (!REDUCE) btn.animate([{ transform: "scale(1)" }, { transform: "scale(1.18)" }, { transform: "scale(1)" }], { duration: 320, easing: "cubic-bezier(.3,0,.2,1)" });
   }
   function removeFromCart(id) { CART = CART.filter(x => x !== String(id)); saveCart(); }
   function cartBtnHTML(i) {
@@ -964,23 +964,23 @@
     const ship = cartShipping(items);
     const two = ship.per.length > 1;
     const shipLines = ship.per.map(p => `<div class="cart-line"><span>Shipping${two ? ` from ${esc(p.side)} (${esc(SIDES[p.side]?.owner || "")})` : ""}</span><span>${p.free ? "Free" : money2(p.fee)}</span></div>`).join("");
-    const nudge = ship.per.filter(p => !p.free && p.away > 0 && p.away < 75).map(p => `${money2(p.away)} more${two ? ` from ${esc(p.side)}` : ""} gets free shipping`).join(" · ");
     body.innerHTML = `${cartNote ? `<p class="m-cardmsg">${esc(cartNote)}</p>` : ""}
       <ul class="cart-list">${items.map(i => `<li>
         <img src="${esc(i.photos?.[0] || "")}" alt="" referrerpolicy="no-referrer">
         <div><a href="#/item/${encodeURIComponent(i.id)}" data-cartitem>${esc(i.title)}</a><span>${esc(i.size || "")}${i.size ? " · " : ""}${esc(i.side)}</span></div>
         <b>${money(i.price)}</b>
         <button class="cart-rm" data-rm="${esc(i.id)}" aria-label="Remove ${esc(i.title)}">Remove</button></li>`).join("")}</ul>
+      ${ship.per.map(p => meterHTML(p, two)).join("")}
       <div class="cart-sum">
         <div class="cart-line"><span>Subtotal</span><span>${money2(sub)}</span></div>
         ${shipLines}
         ${two ? `<p class="cart-note">Ships in 2 packages: Harrison's (NJ) and Bao's (MA) pieces ship from their own spots.</p>` : ""}
-        ${nudge ? `<p class="cart-note">${nudge}</p>` : ""}
         <div class="cart-line cart-total"><span>Total</span><span>${money2(sub + ship.total)}</span></div>
       </div>
       <button class="btn primary" id="cartGo">Checkout<span class="btn-sub">Secure checkout by Square</span></button>
       <p class="cart-note">All sales final: flaws are always shown in the photos.</p>`;
     cartNote = "";
+    runMeters(body);
   }
   const money2 = n => "$" + Number(n).toFixed(2);
   let cartOpen = false;
@@ -1023,6 +1023,103 @@
     }
   });
   addEventListener("keydown", e => { if (e.key === "Escape" && cartOpen) { e.stopImmediatePropagation(); closeCart(); } }, true);
+  // ---- Add to cart: the photo flies into the Cart button; free-shipping meter per side ----
+  // A square crop of the photo on screen lifts, arcs up into the Cart badge (X and Y on different curves = an arc),
+  // shrinks and drops in; the badge bumps and its number rolls over. Above the popup's backdrop a lit copy of the
+  // Cart button catches it, since the real one sits under the dark overlay.
+  function flyToCart(n0, n1) {
+    if (REDUCE) return;
+    const track = $("#galTrack");
+    const imgs = track.querySelectorAll("img");
+    const img = imgs[Math.round(track.scrollLeft / Math.max(1, track.clientWidth))] || imgs[0];
+    const btn = $("#headCart");
+    if (!img || btn.hidden) return;
+    const r = img.getBoundingClientRect();
+    const top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+    if (bottom - top < 40) return;   // photo scrolled away: skip the flight
+    const s = Math.min(r.width, bottom - top) * 0.62;
+    const sx = r.left + (r.width - s) / 2, sy = top + (bottom - top - s) / 2;
+
+    // landing pad: lit copy of the Cart button, its badge exactly over the real badge
+    const pad = document.createElement("div");
+    pad.className = "fly-pad";
+    pad.innerHTML = `Cart <b><span class="roll"><i>${n0}</i><i>${n1}</i></span></b>`;
+    document.body.appendChild(pad);
+    const real = btn.querySelector("b").getBoundingClientRect();
+    const pb = pad.querySelector("b").getBoundingClientRect(), pr = pad.getBoundingClientRect();
+    pad.style.left = (real.left + real.width / 2 - (pb.left - pr.left + pb.width / 2)) + "px";
+    pad.style.top = (real.top + real.height / 2 - (pb.top - pr.top + pb.height / 2)) + "px";
+    const cx = real.left + real.width / 2, cy = real.top + real.height / 2;
+
+    // the flyer: outer moves X, middle moves Y, inner scales/tilts
+    const fly = document.createElement("div");
+    fly.className = "fly-photo";
+    fly.style.cssText = `left:${sx}px;top:${sy}px;width:${s}px;height:${s}px`;
+    fly.innerHTML = `<div class="y" style="width:100%;height:100%"><div class="p" style="background-image:url('${(img.currentSrc || img.src).replace(/'/g, "%27")}')"></div></div>`;
+    document.body.appendChild(fly);
+    const y = fly.firstChild, p = y.firstChild;
+    const dx = cx - (sx + s / 2), dy = cy - (sy + s / 2);
+    const k = 22 / s;
+    const D = Math.round(Math.min(760, Math.max(560, Math.hypot(dx, dy) * 0.9)));
+
+    pad.animate([{ opacity: 0, transform: "scale(.9)" }, { opacity: 1, transform: "scale(1)" }], { duration: 160, easing: "ease-out", fill: "backwards" });
+    fly.animate([{ transform: "translateX(0)" }, { transform: `translateX(${dx}px)` }], { duration: D, easing: "cubic-bezier(.45,0,.55,1)", fill: "forwards" });
+    y.animate([{ transform: "translateY(0)" }, { transform: `translateY(${dy}px)` }], { duration: D, easing: "cubic-bezier(.3,.75,.4,1)", fill: "forwards" });
+    const shrink = p.animate([
+      { transform: "scale(1) rotate(0deg)", borderRadius: "6px" },
+      { transform: "scale(1.06) rotate(-3deg)", borderRadius: "8px", offset: .14 },
+      { transform: `scale(${k * 1.15}) rotate(-10deg)`, borderRadius: "40%", offset: .88, opacity: 1 },
+      { transform: `scale(${k * .55}) rotate(-12deg)`, borderRadius: "50%", opacity: 0 },
+    ], { duration: D, easing: "cubic-bezier(.4,0,.3,1)", fill: "forwards" });
+
+    // landing: bump + roll, then the lit copy fades back under the overlay
+    shrink.finished.then(() => {
+      fly.remove();
+      pad.animate([{ transform: "scale(1)" }, { transform: "scale(1.22)" }, { transform: "scale(1)" }], { duration: 340, easing: "cubic-bezier(.3,1.4,.5,1)" });
+      pad.querySelector(".roll").animate([{ transform: "translateY(0)" }, { transform: "translateY(-20px)" }], { duration: 320, delay: 40, easing: "cubic-bezier(.3,1.3,.5,1)", fill: "forwards" });
+      pad.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, delay: 900, easing: "ease-in", fill: "forwards" }).finished.then(() => pad.remove());
+    }).catch(() => { fly.remove(); pad.remove(); });
+  }
+  // per-side meter toward free shipping; fills animate from where they were last time
+  const lastFill = {};
+  // p = {side, sub, free}; preview = this piece's price when it isn't in the cart yet (shows where adding it lands)
+  function meterHTML(p, two, preview) {
+    const goal = (C.SHIPPING || {}).free_over || 150;
+    const to = Math.min(1, p.sub / goal), from = lastFill[p.side] ?? 0;
+    const after = preview ? Math.min(1, (p.sub + preview) / goal) : 0;
+    let label;
+    if (p.free) label = `<b>Free shipping unlocked ✓</b>`;
+    else if (preview && p.sub + preview >= goal) label = `<span><b>${money2(goal - p.sub)}</b> away · <b>adding this ships free</b></span>`;
+    else if (preview) label = `<span><b>${money2(goal - p.sub)}</b> away from free shipping · this gets you to ${money2(goal - p.sub - preview)}</span>`;
+    else label = `<span><b>${money2(goal - p.sub)}</b> away from free shipping</span>`;
+    return `<div class="ship-meter${p.free ? " is-free" : ""}${p.free && from < 1 && !preview ? " just-unlocked" : ""}" data-side="${esc(p.side)}" data-to="${to}">
+      <div class="sm-top">${label}${two ? `<span>${esc(p.side)} · ${esc(SIDES[p.side]?.owner || "")}</span>` : ""}</div>
+      <div class="sm-track">${preview && !p.free ? `<i class="ghost" style="transform:scaleX(${after})"></i>` : ""}<i class="fill" style="transform:scaleX(${REDUCE ? to : from})"></i></div></div>`;
+  }
+  function runMeters(root) {
+    root.querySelectorAll(".ship-meter").forEach(m => {
+      const to = +m.dataset.to, bar = m.querySelector("i.fill");
+      lastFill[m.dataset.side] = to;
+      requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transform = `scaleX(${to})`; }));
+    });
+  }
+  // in the popup, on every available piece once the cart has anything: this piece's side, with a preview of
+  // where adding this piece would land if it isn't in the cart yet
+  function itemMeter(i, animate) {
+    const box = $("#mActions"); box.querySelectorAll(".m-meter").forEach(e => e.remove());
+    if (!i || i.status !== "available" || !CART.length) return;
+    const all = CART.map(id => ITEMS.find(x => String(x.id) === id)).filter(Boolean);
+    const mine = all.filter(x => x.side === i.side);
+    const goal = (C.SHIPPING || {}).free_over || 150;
+    const sub = mine.reduce((s, x) => s + Number(x.price), 0);
+    const p = { side: i.side, sub, free: sub >= goal };
+    const two = all.some(x => x.side !== i.side);
+    if (!animate) lastFill[p.side] = Math.min(1, sub / goal);
+    const wrap = document.createElement("div"); wrap.className = "m-meter";
+    wrap.innerHTML = meterHTML(p, two, inCart(i.id) ? 0 : Number(i.price));
+    (box.querySelector("[data-opencart]") || box.querySelector("[data-add]") || box.querySelector("[data-card]"))?.after(wrap);
+    runMeters(wrap);
+  }
   // back from Square after paying: say thanks (the payment marks the piece sold on its own)
   function thanks() {
     const t = document.createElement("div");

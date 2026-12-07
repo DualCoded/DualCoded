@@ -537,3 +537,35 @@ body[data-theme="508"] .m-free { color: #2f6b3f; border-color: #2f6b3f; }
   .cart-panel { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .cart-panel, .cart-back { animation: none; } }
+
+/* ================= ADD TO CART: photo flight + free-shipping meter ================= */
+.fly-photo { position: fixed; z-index: 81; left: 0; top: 0; pointer-events: none; }
+.fly-photo .y { will-change: transform; }
+.fly-photo .p { width: 100%; height: 100%; background-size: cover; background-position: center; border-radius: 6px;
+  box-shadow: 0 12px 30px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08); will-change: transform; }
+
+/* a lit copy of the header's Cart button, above the popup's dark backdrop, for the landing */
+.fly-pad { position: fixed; z-index: 82; display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; border-radius: 999px;
+  background: var(--bg); color: var(--ink); font: 600 13px var(--sans); box-shadow: 0 6px 22px rgba(0,0,0,.4); pointer-events: none; white-space: nowrap; }
+.fly-pad b { display: inline-block; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; overflow: hidden; background: var(--ink); color: var(--bg); font-size: 11px; text-align: center; }
+.fly-pad .roll { display: block; will-change: transform; }
+.fly-pad .roll i { display: block; height: 20px; line-height: 20px; font-style: normal; }
+
+/* ---- free-shipping meter (cart + under the button) ---- */
+.ship-meter { display: grid; gap: 6px; }
+.sm-top { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--mute); }
+.sm-top b { color: var(--ink); font-weight: 600; }
+.sm-track { position: relative; height: 6px; background: var(--line); overflow: hidden; border-radius: 3px; }
+.sm-track i { position: absolute; inset: 0; background: var(--ink); transform-origin: 0 50%; transition: transform .75s cubic-bezier(.16, 1, .3, 1), background-color .3s; border-radius: 3px; }
+.ship-meter.is-free .sm-track i { background: #2fbf6b; }
+.sm-track i.ghost { background: repeating-linear-gradient(-45deg, var(--mute) 0 4px, transparent 4px 8px); opacity: .55; transition: none; }
+.ship-meter.is-free .sm-top b { color: #7dffb0; }
+body[data-theme="508"] .ship-meter.is-free .sm-top b { color: #2f6b3f; }
+.ship-meter.just-unlocked .sm-track::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.75), transparent);
+  transform: translateX(-100%); animation: smShine .9s .55s ease-out both; }
+@keyframes smShine { to { transform: translateX(100%); } }
+.ship-meter.just-unlocked .sm-top b { animation: smPop .45s .6s cubic-bezier(.3, 1.6, .5, 1) both; display: inline-block; }
+@keyframes smPop { from { transform: scale(.85); } }
+.m-meter { padding: 12px 14px; border: 1px solid var(--line); }
+
+@media (prefers-reduced-motion: reduce) { .sm-track i { transition: none; } .ship-meter.just-unlocked .sm-track::after, .ship-meter.just-unlocked .sm-top b { animation: none; } }
