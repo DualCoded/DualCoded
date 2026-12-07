@@ -796,7 +796,7 @@
     if (i.status === "sold") acts.push(`<p class="m-soldnote">This one sold. DM us, we might have something close.</p>`);
     else {
       if (i.status === "available" && (C.CARD_CHECKOUT || i.square_url)) {
-        acts.push(`<button class="btn primary" data-card="${esc(i.id)}">Buy with card<span class="btn-sub">Secure checkout by Square · ${shipLabel(i)}</span></button>`);
+        acts.push(`<button class="btn primary" data-card="${esc(i.id)}">Buy with card<span class="btn-sub">Secure checkout by Square</span></button>`);
       }
       // "Buy on Depop" (config DEPOP_BUY can turn it off)
       if (C.DEPOP_BUY && i.depop_url) acts.push(`<a class="btn${i.status === "available" && (C.CARD_CHECKOUT || i.square_url) ? "" : " primary"}" href="${esc(i.depop_url)}" target="_blank" rel="noopener">Buy on Depop<span class="btn-sub">Protected checkout · Depop buyer protection</span></a>`);
@@ -879,7 +879,6 @@
     if (!r.ok || !out.url) throw new Error(out.error || "Card checkout is down right now: DM us on Instagram to buy.");
     return out;
   }
-  function shipLabel(i) { const s = shippingFor(i); return s ? `+$${Number(s).toFixed(2)} shipping` : "free shipping"; }
   $("#mActions").addEventListener("click", async e => {
     const b = e.target.closest("[data-card]"); if (!b || b.disabled) return;
     const it = ITEMS.find(x => String(x.id) === b.dataset.card);
@@ -889,7 +888,7 @@
     try { location.href = (await checkout(b.dataset.card)).url; }
     catch (err) {
       b.disabled = false;
-      b.innerHTML = `Buy with card<span class="btn-sub">Secure checkout by Square · ${it ? shipLabel(it) : ""}</span>`;
+      b.innerHTML = `Buy with card<span class="btn-sub">Secure checkout by Square</span>`;
       const msg = err instanceof TypeError ? "Card checkout is down right now: DM us on Instagram to buy." : err.message;
       b.insertAdjacentHTML("afterend", `<p class="m-cardmsg">${esc(msg)}</p>`);
     }
