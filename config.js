@@ -19,7 +19,7 @@ window.DC_CONFIG = {
   // "Buy with card" through Square (the square-checkout Supabase function). Off until Square is connected;
   // a piece with its own square_url link always shows the button. Shipping must match square-checkout.ts.
   CARD_CHECKOUT: false,
-  DEPOP_BUY: false,          // "Buy on Depop" button in the item popup (turned off 12-07: card checkout replaces it)
+  DEPOP_BUY: true,           // "Buy on Depop" button in the item popup
   SHIPPING: { small: 4.99, medium: 7.99, jacket: 11.99, free_over: 150 },
 
   SIDES: {
