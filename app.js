@@ -987,10 +987,11 @@
     }
     const sub = items.reduce((s, i) => s + Number(i.price), 0);
     const campus = isCampus();
-    const ship = campus ? { total: 0, per: [] } : cartShipping(items);
+    // campus keeps the same rows as shipping (one meter + one line per side), all free, so the cart doesn't jump when you switch
+    const ship = cartShipping(items);
+    if (campus) { ship.total = 0; ship.per = ship.per.map(p => ({ ...p, free: true, fee: 0, campus: true })); }
     const two = ship.per.length > 1;
-    const shipLines = campus ? `<div class="cart-line"><span>${C.CAMPUS.name ? `${esc(C.CAMPUS.name)} campus delivery` : "Campus delivery"}</span><span>Free</span></div>`
-      : ship.per.map(p => `<div class="cart-line"><span>Shipping${two ? ` from ${esc(p.side)} (${esc(SIDES[p.side]?.owner || "")})` : ""}</span><span>${p.free ? "Free" : money2(p.fee)}</span></div>`).join("");
+    const shipLines = ship.per.map(p => `<div class="cart-line"><span>${campus ? "Campus delivery" : "Shipping"}${two ? ` from ${esc(p.side)} (${esc(SIDES[p.side]?.owner || "")})` : ""}</span><span>${p.free ? "Free" : money2(p.fee)}</span></div>`).join("");
     body.innerHTML = `${cartNote ? `<p class="m-cardmsg">${esc(cartNote)}</p>` : ""}
       <ul class="cart-list">${items.map(i => `<li>
         <img src="${esc(i.photos?.[0] || "")}" alt="" referrerpolicy="no-referrer">
@@ -1002,7 +1003,7 @@
       <div class="cart-sum">
         <div class="cart-line"><span>Subtotal</span><span>${money2(sub)}</span></div>
         ${shipLines}
-        ${two ? `<p class="cart-note">Ships in 2 packages: Harrison's (NJ) and Bao's (MA) pieces ship from their own spots.</p>` : ""}
+        ${two ? `<p class="cart-note">${campus ? "Dropped off on campus: Harrison brings the 732 pieces and Bao brings the 508 ones." : "Ships in 2 packages: Harrison's (NJ) and Bao's (MA) pieces ship from their own spots."}</p>` : ""}
         <div class="cart-line cart-total"><span>Total</span><span>${money2(sub + ship.total)}</span></div>
       </div>
       <button class="btn primary" id="cartGo">Checkout<span class="btn-sub">Secure checkout by Square</span></button>
@@ -1115,14 +1116,15 @@
   // p = {side, sub, free}; preview = this piece's price when it isn't in the cart yet (shows where adding it lands)
   function meterHTML(p, two, preview) {
     const goal = (C.SHIPPING || {}).free_over || 150;
-    const to = Math.min(1, p.sub / goal), from = lastFill[p.side] ?? 0;
+    const to = p.campus ? 1 : Math.min(1, p.sub / goal), from = lastFill[p.side] ?? 0;
     const after = preview ? Math.min(1, (p.sub + preview) / goal) : 0;
     let label;
-    if (p.free) label = `<b>Free shipping unlocked ✓</b>`;
+    if (p.campus) label = `<b>Free with ${C.CAMPUS.name ? esc(C.CAMPUS.name) + " " : ""}campus delivery ✓</b>`;
+    else if (p.free) label = `<b>Free shipping unlocked ✓</b>`;
     else if (preview && p.sub + preview >= goal) label = `<span><b>${money2(goal - p.sub)}</b> away · <b>adding this ships free</b></span>`;
     else if (preview) label = `<span><b>${money2(goal - p.sub)}</b> away from free shipping · this gets you to ${money2(goal - p.sub - preview)}</span>`;
     else label = `<span><b>${money2(goal - p.sub)}</b> away from free shipping</span>`;
-    return `<div class="ship-meter${p.free ? " is-free" : ""}${p.free && from < 1 && !preview ? " just-unlocked" : ""}" data-side="${esc(p.side)}" data-to="${to}">
+    return `<div class="ship-meter${p.free ? " is-free" : ""}${p.free && !p.campus && from < 1 && !preview ? " just-unlocked" : ""}" data-side="${esc(p.side)}" data-to="${to}">
       <div class="sm-top">${label}${two ? `<span>${esc(p.side)} · ${esc(SIDES[p.side]?.owner || "")}</span>` : ""}</div>
       <div class="sm-track">${preview && !p.free ? `<i class="ghost" style="transform:scaleX(${after})"></i>` : ""}<i class="fill" style="transform:scaleX(${REDUCE ? to : from})"></i></div></div>`;
   }
@@ -1137,16 +1139,17 @@
   // where adding this piece would land if it isn't in the cart yet
   function itemMeter(i, animate) {
     const box = $("#mActions"); box.querySelectorAll(".m-meter").forEach(e => e.remove());
-    if (!i || i.status !== "available" || !CART.length || isCampus()) return;
+    if (!i || i.status !== "available" || !CART.length) return;
     const all = CART.map(id => ITEMS.find(x => String(x.id) === id)).filter(Boolean);
     const mine = all.filter(x => x.side === i.side);
     const goal = (C.SHIPPING || {}).free_over || 150;
     const sub = mine.reduce((s, x) => s + Number(x.price), 0);
-    const p = { side: i.side, sub, free: sub >= goal };
+    const campus = isCampus();   // campus: same meter, shown full and free, so the popup keeps its size
+    const p = { side: i.side, sub, free: campus || sub >= goal, campus };
     const two = all.some(x => x.side !== i.side);
-    if (!animate) lastFill[p.side] = Math.min(1, sub / goal);
+    if (!animate && !campus) lastFill[p.side] = Math.min(1, sub / goal);
     const wrap = document.createElement("div"); wrap.className = "m-meter";
-    wrap.innerHTML = meterHTML(p, two, inCart(i.id) ? 0 : Number(i.price));
+    wrap.innerHTML = meterHTML(p, two, inCart(i.id) || campus ? 0 : Number(i.price));
     (box.querySelector("[data-opencart]") || box.querySelector("[data-add]") || box.querySelector("[data-card]"))?.after(wrap);
     runMeters(wrap);
   }

@@ -558,7 +558,7 @@ body[data-theme="508"] .m-trust, body[data-theme="508"] .m-offer { font-family: 
 
 /* ---- free-shipping meter (cart + under the button) ---- */
 .ship-meter { display: grid; gap: 6px; }
-.sm-top { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--mute); }
+.sm-top { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; line-height: 18px; color: var(--mute); }   /* fixed line: the ✓ falls back to a taller font */
 .sm-top b { color: var(--ink); font-weight: 600; }
 .sm-track { position: relative; height: 6px; background: var(--line); overflow: hidden; border-radius: 3px; }
 .sm-track i { position: absolute; inset: 0; background: var(--ink); transform-origin: 0 50%; transition: transform .75s cubic-bezier(.16, 1, .3, 1), background-color .3s; border-radius: 3px; }
