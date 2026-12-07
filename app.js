@@ -452,6 +452,7 @@
         <p class="card-brand">${esc(i.brand)}</p>
         <h3 class="card-title">${esc(i.title)}</h3>
         ${vintage ? "" : `<div class="card-meta"><span>${esc(i.size)}</span><b>${money(i.price)}</b></div>`}
+        ${freeShip(i) ? `<p class="card-ship">Free shipping</p>` : ""}
       </div></article>`;
   }
 
@@ -787,7 +788,7 @@
     $("#galTrack").scrollLeft = 0;
     $("#mSide").innerHTML = `${esc(i.brand || "")}${i.brand ? " · " : ""}from <b>${esc(s?.owner || "")}</b>'s side (${esc(i.side)})`;
     $("#mTitle").textContent = i.title || "";
-    $("#mPrice").textContent = i.status === "sold" ? "Sold" : money(i.price);
+    $("#mPrice").innerHTML = i.status === "sold" ? "Sold" : `${money(i.price)}${freeShip(i) ? ` <span class="m-free">Free shipping</span>` : ""}`;
     $("#mOffer").hidden = i.status === "sold";
     const specs = [["Size", i.size], ["Condition", i.condition], ["Measurements", i.measurements], ["Status", i.status === "hold" ? "On hold" : ""]];
     $("#mSpecs").innerHTML = specs.filter(x => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
@@ -796,7 +797,8 @@
     if (i.status === "sold") acts.push(`<p class="m-soldnote">This one sold. DM us, we might have something close.</p>`);
     else {
       if (i.status === "available" && (C.CARD_CHECKOUT || i.square_url)) {
-        acts.push(`<button class="btn primary" data-card="${esc(i.id)}">Buy with card<span class="btn-sub">Secure checkout by Square</span></button>`);
+        acts.push(`<button class="btn primary" data-card="${esc(i.id)}">Buy now<span class="btn-sub">Secure checkout by Square</span></button>`);
+        if (!i.square_url) acts.push(cartBtnHTML(i));
       }
       // "Buy on Depop" (config DEPOP_BUY can turn it off)
       if (C.DEPOP_BUY && i.depop_url) acts.push(`<a class="btn${i.status === "available" && (C.CARD_CHECKOUT || i.square_url) ? "" : " primary"}" href="${esc(i.depop_url)}" target="_blank" rel="noopener">Buy on Depop<span class="btn-sub">Protected checkout · Depop buyer protection</span></a>`);
@@ -870,29 +872,157 @@
         ["Hoodies", "Bottoms"].includes(i.category)) return S.medium;
     return S.small;
   }
-  async function checkout(id) {
+  function freeShip(i) { return i.status === "available" && Number(i.price) >= ((C.SHIPPING || {}).free_over || Infinity); }
+  const DOWN = "Card checkout is down right now: DM us on Instagram to buy.";
+  // ids -> {url} (409 carries "unavailable": the pieces that sold meanwhile)
+  async function checkout(ids) {
     const r = await fetch(`${C.SUPABASE_URL}/functions/v1/square-checkout`, {
-      method: "POST", body: JSON.stringify({ id }),
+      method: "POST", body: JSON.stringify({ ids }),
       headers: { "Content-Type": "application/json", apikey: C.SUPABASE_ANON_KEY, Authorization: `Bearer ${C.SUPABASE_ANON_KEY}` },
     });
     const out = await r.json().catch(() => ({}));
-    if (!r.ok || !out.url) throw new Error(out.error || "Card checkout is down right now: DM us on Instagram to buy.");
+    if (!r.ok || !out.url) { const err = new Error(out.error || DOWN); err.unavailable = out.unavailable || []; throw err; }
     return out;
   }
+  const failMsg = err => err instanceof TypeError ? DOWN : err.message;
   $("#mActions").addEventListener("click", async e => {
+    const add = e.target.closest("[data-add]");
+    if (add) { addToCart(add.dataset.add); add.outerHTML = cartBtnHTML(ITEMS.find(x => String(x.id) === add.dataset.add)); return; }
+    if (e.target.closest("[data-opencart]")) { openCart(); return; }
     const b = e.target.closest("[data-card]"); if (!b || b.disabled) return;
     const it = ITEMS.find(x => String(x.id) === b.dataset.card);
     if (it?.square_url) { location.href = it.square_url; return; }
     const old = b.parentElement.querySelector(".m-cardmsg"); if (old) old.outerHTML = "";
     b.disabled = true; b.innerHTML = `Opening secure checkout…<span class="btn-sub">Square</span>`;
-    try { location.href = (await checkout(b.dataset.card)).url; }
+    try { location.href = (await checkout([b.dataset.card])).url; }
     catch (err) {
       b.disabled = false;
-      b.innerHTML = `Buy with card<span class="btn-sub">Secure checkout by Square</span>`;
-      const msg = err instanceof TypeError ? "Card checkout is down right now: DM us on Instagram to buy." : err.message;
-      b.insertAdjacentHTML("afterend", `<p class="m-cardmsg">${esc(msg)}</p>`);
+      b.innerHTML = `Buy now<span class="btn-sub">Secure checkout by Square</span>`;
+      b.insertAdjacentHTML("afterend", `<p class="m-cardmsg">${esc(failMsg(err))}</p>`);
     }
   });
+
+  // ---- CART: kept in this browser (localStorage), checked out as one Square order ----
+  const CART_KEY = "dc_cart", CART_MAX = 10;
+  let CART = [];
+  try { CART = JSON.parse(localStorage.getItem(CART_KEY) || "[]").map(String).slice(0, CART_MAX); } catch (e) { CART = []; }
+  let cartNote = "";
+  function saveCart() {
+    try { localStorage.setItem(CART_KEY, JSON.stringify(CART)); } catch (e) {}
+    const n = CART.length, btn = $("#headCart");
+    btn.hidden = !n;
+    btn.querySelector("b").textContent = n;
+    btn.setAttribute("aria-label", `Cart, ${n} piece${n === 1 ? "" : "s"}`);
+    if (!$("#cart").hidden) renderCart();
+  }
+  const inCart = id => CART.includes(String(id));
+  function addToCart(id) {
+    if (inCart(id) || CART.length >= CART_MAX) return;
+    CART.push(String(id)); saveCart();
+    const btn = $("#headCart");
+    if (!REDUCE) btn.animate([{ transform: "scale(1)" }, { transform: "scale(1.18)" }, { transform: "scale(1)" }], { duration: 320, easing: "cubic-bezier(.3,0,.2,1)" });
+  }
+  function removeFromCart(id) { CART = CART.filter(x => x !== String(id)); saveCart(); }
+  function cartBtnHTML(i) {
+    if (inCart(i.id)) return `<button class="btn" data-opencart>In your cart ✓<span class="btn-sub">View cart (${CART.length})</span></button>`;
+    if (CART.length >= CART_MAX) return "";
+    return `<button class="btn" data-add="${esc(i.id)}">Add to cart<span class="btn-sub">Buy a few pieces, ship them together</span></button>`;
+  }
+  // drop pieces that sold or went on hold since they were added
+  function pruneCart() {
+    const gone = CART.filter(id => ITEMS.find(x => String(x.id) === id)?.status !== "available");
+    if (!gone.length) return;
+    const names = gone.map(id => ITEMS.find(x => String(x.id) === id)?.title).filter(Boolean);
+    CART = CART.filter(id => !gone.includes(id));
+    cartNote = names.length ? `${names.join(", ")} sold and ${names.length === 1 ? "was" : "were"} taken out of your cart.` : "";
+    saveCart();
+  }
+  // same rule as the checkout function: per side, biggest fee + $3 per extra piece; free at $150+
+  function cartShipping(items) {
+    const S = C.SHIPPING || {};
+    const sides = [...new Set(items.map(i => i.side || "732"))];
+    let total = 0;
+    const per = sides.map(side => {
+      const mine = items.filter(i => (i.side || "732") === side);
+      const sub = mine.reduce((s, i) => s + Number(i.price), 0);
+      const free = sub >= (S.free_over || Infinity);
+      const fee = free ? 0 : Math.max(...mine.map(i => shippingFor({ ...i, price: 0 }))) + (S.extra || 0) * (mine.length - 1);
+      total += fee;
+      return { side, sub, free, fee, away: free ? 0 : (S.free_over || 0) - sub };
+    });
+    return { total, per };
+  }
+  function renderCart() {
+    const items = CART.map(id => ITEMS.find(x => String(x.id) === id)).filter(Boolean);
+    const body = $("#cartBody");
+    if (!items.length) {
+      body.innerHTML = `${cartNote ? `<p class="m-cardmsg">${esc(cartNote)}</p>` : ""}<p class="cart-empty">Your cart is empty.</p>`;
+      cartNote = "";
+      return;
+    }
+    const sub = items.reduce((s, i) => s + Number(i.price), 0);
+    const ship = cartShipping(items);
+    const two = ship.per.length > 1;
+    const shipLines = ship.per.map(p => `<div class="cart-line"><span>Shipping${two ? ` from ${esc(p.side)} (${esc(SIDES[p.side]?.owner || "")})` : ""}</span><span>${p.free ? "Free" : money2(p.fee)}</span></div>`).join("");
+    const nudge = ship.per.filter(p => !p.free && p.away > 0 && p.away < 75).map(p => `${money2(p.away)} more${two ? ` from ${esc(p.side)}` : ""} gets free shipping`).join(" · ");
+    body.innerHTML = `${cartNote ? `<p class="m-cardmsg">${esc(cartNote)}</p>` : ""}
+      <ul class="cart-list">${items.map(i => `<li>
+        <img src="${esc(i.photos?.[0] || "")}" alt="" referrerpolicy="no-referrer">
+        <div><a href="#/item/${encodeURIComponent(i.id)}" data-cartitem>${esc(i.title)}</a><span>${esc(i.size || "")}${i.size ? " · " : ""}${esc(i.side)}</span></div>
+        <b>${money(i.price)}</b>
+        <button class="cart-rm" data-rm="${esc(i.id)}" aria-label="Remove ${esc(i.title)}">Remove</button></li>`).join("")}</ul>
+      <div class="cart-sum">
+        <div class="cart-line"><span>Subtotal</span><span>${money2(sub)}</span></div>
+        ${shipLines}
+        ${two ? `<p class="cart-note">Ships in 2 packages: Harrison's (NJ) and Bao's (MA) pieces ship from their own spots.</p>` : ""}
+        ${nudge ? `<p class="cart-note">${nudge}</p>` : ""}
+        <div class="cart-line cart-total"><span>Total</span><span>${money2(sub + ship.total)}</span></div>
+      </div>
+      <button class="btn primary" id="cartGo">Checkout<span class="btn-sub">Secure checkout by Square</span></button>
+      <p class="cart-note">All sales final: flaws are always shown in the photos.</p>`;
+    cartNote = "";
+  }
+  const money2 = n => "$" + Number(n).toFixed(2);
+  let cartOpen = false;
+  function openCart() {
+    pruneCart();
+    renderCart();
+    const c = $("#cart");
+    c.hidden = false;
+    c.querySelectorAll(".cart-back, .cart-panel").forEach(el => { el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; });
+    if (!modalOpen) lockScroll(true);
+    cartOpen = true;
+    $("#cartClose").focus();
+  }
+  function closeCart() {
+    if (!cartOpen) return;
+    cartOpen = false;
+    $("#cart").hidden = true;
+    if (!modalOpen) lockScroll(false);
+    $("#headCart").focus();
+  }
+  $("#headCart").addEventListener("click", openCart);
+  $("#cart").addEventListener("click", async e => {
+    if (e.target.closest("[data-cartclose]")) { closeCart(); return; }
+    const rm = e.target.closest("[data-rm]");
+    if (rm) { removeFromCart(rm.dataset.rm); return; }
+    if (e.target.closest("[data-cartitem]")) { closeCart(); return; }   // the link opens the piece
+    const go = e.target.closest("#cartGo");
+    if (!go || go.disabled) return;
+    pruneCart();
+    if (!CART.length) { renderCart(); return; }
+    go.disabled = true; go.innerHTML = `Opening secure checkout…<span class="btn-sub">Square</span>`;
+    try { location.href = (await checkout(CART.slice())).url; }
+    catch (err) {
+      if (err.unavailable?.length) {
+        err.unavailable.forEach(id => { const it = ITEMS.find(x => String(x.id) === String(id)); if (it) it.status = "sold"; });
+        pruneCart(); renderCart(); return;
+      }
+      go.disabled = false; go.innerHTML = `Checkout<span class="btn-sub">Secure checkout by Square</span>`;
+      go.insertAdjacentHTML("afterend", `<p class="m-cardmsg">${esc(failMsg(err))}</p>`);
+    }
+  });
+  addEventListener("keydown", e => { if (e.key === "Escape" && cartOpen) { e.stopImmediatePropagation(); closeCart(); } }, true);
   // back from Square after paying: say thanks (the payment marks the piece sold on its own)
   function thanks() {
     const t = document.createElement("div");
@@ -919,8 +1049,12 @@
     .then(() => {
       const [a, b] = location.hash.replace(/^#\/?/, "").split("/");
       if (a === "item" && b) { const it = ITEMS.find(x => String(x.id) === decodeURIComponent(b)); showStore(it?.side || "all"); openItem(decodeURIComponent(b)); }
-      else if (a === "paid") { history.replaceState(null, "", "#/all"); showStore("all"); thanks(); }
+      else if (a === "paid") {
+        if (b === "cart") CART = []; else if (b) CART = CART.filter(x => x !== decodeURIComponent(b));
+        history.replaceState(null, "", "#/all"); showStore("all"); thanks();
+      }
       else if (SIDES[a] || a === "all") showStore(a);
       map.justIn(1300);
+      pruneCart(); saveCart();
     });
 })();
