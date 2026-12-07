@@ -3,7 +3,7 @@
   const C = window.DC_CONFIG;
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  let ITEMS = [], filter = "active", cur = null, photos = [], side = "732", uploading = 0;
+  let ITEMS = [], filter = "active", cur = null, photos = [], side = "732", uploading = 0, editing = null;
 
   $("#mode").textContent = DC.LIVE ? "LIVE" : "DEMO";
   $("#mode").classList.toggle("live", DC.LIVE);
@@ -115,6 +115,8 @@
     $("#fMeas").value = item?.measurements || "";
     $("#fDesc").value = item?.description || "";
     $("#fDepop").value = item?.depop_url || "";
+    $("#fSquare").value = item?.square_url || "";
+    editing = item || null;
     $("#fStatus").value = item?.status || "available";
     $("#fFeat").checked = !!item?.featured;
     $("#delBtn").hidden = !item;
@@ -178,6 +180,9 @@
       status: $("#fStatus").value,
       featured: $("#fFeat").checked,
     };
+    // only send the Square link once the database has the column (pieces loaded from it then carry the key)
+    const sq = $("#fSquare").value.trim();
+    if (sq || (editing && "square_url" in editing)) row.square_url = sq || null;
     $("#saveBtn").disabled = true;
     try { await DC.save(row); closeEditor(); toast("Saved"); await load(); }
     catch (err) { $("#edMsg").textContent = err.message || "Save failed"; }

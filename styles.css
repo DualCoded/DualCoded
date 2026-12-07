@@ -399,6 +399,14 @@ body[data-theme="508"] .m-specs dd { font-family: var(--type); }
 .btn { display: block; text-align: center; text-decoration: none; font-size: 15px; font-weight: 600; padding: 16px; border: 1px solid var(--ink); transition: background .2s, color .2s; }
 .btn.primary { background: var(--ink); color: var(--bg); }
 .btn .btn-sub { display: block; margin-top: 4px; font-size: 11px; font-weight: 500; letter-spacing: .02em; opacity: .7; }
+button.btn { width: 100%; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; color: inherit; background: transparent; }
+button.btn.primary { background: var(--ink); color: var(--bg); }
+button.btn:disabled { opacity: .7; cursor: progress; }
+.m-cardmsg { margin: 0; font-size: 13px; color: #c8102e; }
+.paid-toast { position: fixed; z-index: 90; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(520px, calc(100% - 32px));
+  padding: 16px 18px; background: #0f2a1a; color: #e9f7ee; border: 1px solid #2f7a4d; border-radius: 10px; font-size: 14px; line-height: 1.5;
+  box-shadow: 0 14px 40px rgba(0,0,0,.35); }
+.paid-toast b { color: #7dffb0; } .paid-toast a { color: #7dffb0; }
 .m-offer { margin: -16px 0 22px; font-size: 13px; color: var(--mute); }
 .m-offer b { color: var(--ink); font-weight: 600; }
 .m-trust { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 0; font-size: 13px; color: var(--mute); }

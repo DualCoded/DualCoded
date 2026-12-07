@@ -157,6 +157,8 @@
       <label for="fDesc">Description</label><textarea id="fDesc" placeholder="Anything buyers should know"></textarea>
       <label for="fDepop">Depop link (optional)</label><input id="fDepop" type="url" placeholder="https://www.depop.com/products/...">
       <p class="hint">With a Depop link the item gets a "Buy on Depop" button. Without one, buyers DM you on Instagram.</p>
+      <label for="fSquare">Square checkout link (optional)</label><input id="fSquare" type="url" placeholder="https://square.link/...">
+      <p class="hint">Only needed if you made a Square link by hand. Card checkout makes its own link otherwise.</p>
       <div class="two">
         <div><label for="fStatus">Status</label>
           <select id="fStatus"><option value="available">Available</option><option value="hold">On hold</option><option value="sold">Sold</option><option value="hidden">Hidden (draft)</option></select></div>
@@ -170,11 +172,11 @@
     </form>
   </div>
 
-  <script src="config.js?v=64"></script>
+  <script src="config.js?v=82"></script>
   <script>
     if (window.DC_CONFIG.SUPABASE_URL) document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>');
   </script>
-  <script src="data.js?v=64"></script>
-  <script src="admin.js"></script>
+  <script src="data.js?v=82"></script>
+  <script src="admin.js?v=82"></script>
 </body>
 </html>

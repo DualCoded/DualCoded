@@ -794,7 +794,13 @@
     $("#mDesc").textContent = i.description || "";
     const acts = [];
     if (i.status === "sold") acts.push(`<p class="m-soldnote">This one sold. DM us, we might have something close.</p>`);
-    else if (i.depop_url) acts.push(`<a class="btn primary" href="${esc(i.depop_url)}" target="_blank" rel="noopener">Buy on Depop<span class="btn-sub">Protected checkout · Depop buyer protection</span></a>`);
+    else {
+      if (i.status === "available" && (C.CARD_CHECKOUT || i.square_url)) {
+        const ship = shippingFor(i);
+        acts.push(`<button class="btn primary" data-card="${esc(i.id)}">Buy with card<span class="btn-sub">Secure checkout by Square · ${ship ? `+${money(ship)} shipping` : "free shipping"}</span></button>`);
+      }
+      if (i.depop_url) acts.push(`<a class="btn${i.status === "available" && (C.CARD_CHECKOUT || i.square_url) ? "" : " primary"}" href="${esc(i.depop_url)}" target="_blank" rel="noopener">Buy on Depop<span class="btn-sub">Protected checkout · Depop buyer protection</span></a>`);
+    }
     acts.push(`<a class="btn${i.status !== "sold" && !i.depop_url ? " primary" : ""}" href="${DM_URL}" target="_blank" rel="noopener">${i.status === "sold" || i.depop_url ? "Ask about it on Instagram" : "DM us on Instagram to buy"}</a>`);
     // proof where the decision happens: the shop's Depop record + this side's promise
     if (i.status !== "sold" && STATS) {
@@ -852,6 +858,46 @@
   });
 
   // ======================= ROUTER =======================
+  // ---- "Buy with card": a one-off Square checkout for this piece (Supabase function square-checkout) ----
+  function shippingFor(i) {
+    const S = C.SHIPPING || {};
+    if (Number(i.price) >= (S.free_over || Infinity)) return 0;
+    const t = `${i.title || ""}`;
+    if (/\b(jacket|bomber|windbreaker|coat|parka|puffer|varsity|anorak)\b/i.test(t) || (i.category === "Jackets" && !/\bvest\b/i.test(t))) return S.jacket;
+    if (/\b(hoodie|hooded|zip[- ]?up|sweatshirt|crewneck|sweater|knit|long[- ]?sleeve|jeans?|pants|cargos?|joggers|vest|shorts|jersey|flannel)\b/i.test(t) ||
+        ["Hoodies", "Bottoms"].includes(i.category)) return S.medium;
+    return S.small;
+  }
+  $("#mActions").addEventListener("click", async e => {
+    const b = e.target.closest("[data-card]"); if (!b) return;
+    const it = ITEMS.find(x => String(x.id) === b.dataset.card);
+    if (it?.square_url) { location.href = it.square_url; return; }
+    const was = b.innerHTML;
+    b.disabled = true; b.innerHTML = `Opening secure checkout…<span class="btn-sub">Square</span>`;
+    try {
+      const r = await fetch(`${C.SUPABASE_URL}/functions/v1/square-checkout`, {
+        method: "POST", body: JSON.stringify({ id: b.dataset.card }),
+        headers: { "Content-Type": "application/json", apikey: C.SUPABASE_ANON_KEY, Authorization: `Bearer ${C.SUPABASE_ANON_KEY}` },
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok || !out.url) throw new Error(out.error || "Card checkout is down right now: try Depop or DM us.");
+      location.href = out.url;
+    } catch (err) {
+      b.disabled = false; b.innerHTML = was;
+      const msg = err instanceof TypeError ? "Card checkout is down right now: try Depop or DM us." : err.message;  // network
+      b.parentElement.querySelector(".m-cardmsg")?.remove();
+      b.insertAdjacentHTML("afterend", `<p class="m-cardmsg">${esc(msg)}</p>`);
+    }
+  });
+  // back from Square after paying: say thanks (the payment marks the piece sold on its own)
+  function thanks() {
+    const t = document.createElement("div");
+    t.className = "paid-toast";
+    t.innerHTML = `<b>Thank you, your order is in.</b> We'll ship it within 2 days and email you the tracking. Questions? <a href="${DM_URL}" target="_blank" rel="noopener">DM us</a>.`;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 12000);
+  }
+
   function route() {
     const [a, b] = location.hash.replace(/^#\/?/, "").split("/");
     if (a === "item" && b) { if (view !== "store") showStore(st.side || "all"); openItem(decodeURIComponent(b)); return; }
@@ -869,6 +915,7 @@
     .then(() => {
       const [a, b] = location.hash.replace(/^#\/?/, "").split("/");
       if (a === "item" && b) { const it = ITEMS.find(x => String(x.id) === decodeURIComponent(b)); showStore(it?.side || "all"); openItem(decodeURIComponent(b)); }
+      else if (a === "paid") { history.replaceState(null, "", "#/all"); showStore("all"); thanks(); }
       else if (SIDES[a] || a === "all") showStore(a);
       map.justIn(1300);
     });
