@@ -865,7 +865,7 @@
   $("#modal").addEventListener("click", e => { if (e.target.closest("[data-close]")) closeModalNav(); });
   addEventListener("keydown", e => { if (e.key === "Escape" && modalOpen) closeModalNav(true); });
   $("#mShare").addEventListener("click", async () => {
-    const link = curItem ? location.href.split("#")[0] + "#/i/" + shortId(curItem.id) : location.href;
+    const link = curItem ? location.origin + location.pathname + "?i=" + shortId(curItem.id) : location.href;
     try { await navigator.clipboard.writeText(link); $("#mShare").textContent = "Link copied"; }
     catch (e) { $("#mShare").textContent = link; }
     setTimeout(() => $("#mShare").textContent = "Copy link to this piece", 1800);
@@ -1187,6 +1187,9 @@
   map = buildMap();
   DC.list().then(items => { ITEMS = items || []; computeJustSold(); }).catch(err => { console.error("Inventory failed to load", err); ITEMS = []; })
     .then(() => {
+      // ?i=<code> share links (a query survives Instagram's redirect and skips a cached old page): turn into #/i/<code>
+      const q = new URLSearchParams(location.search).get("i");
+      if (q) history.replaceState(null, "", location.pathname + "#/i/" + encodeURIComponent(q));
       const [a, b] = location.hash.replace(/^#\/?/, "").split("/");
       if ((a === "item" || a === "i") && b) { const it = findItem(decodeURIComponent(b)); showStore(it?.side || "all"); openItem(decodeURIComponent(b)); }
       else if (a === "paid") {
