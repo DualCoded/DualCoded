@@ -658,8 +658,15 @@
   DC.stats().then(s => { if (s) { renderStats(s); if (view === "store") renderSold(); } }).catch(() => {});
 
   // ======================= ITEM =======================
+  // short links: #/i/<first 8 characters of the id> (Instagram-friendly); the old #/item/<full id> still works
+  const shortId = id => String(id).slice(0, 8);
+  const findItem = code => {
+    code = String(code || "").toLowerCase();
+    return ITEMS.find(x => String(x.id).toLowerCase() === code) ||
+      (code.length >= 6 ? ITEMS.find(x => String(x.id).toLowerCase().startsWith(code)) : undefined);
+  };
   function openItemNav(id, fromCard) {
-    history.pushState(null, "", "#/item/" + encodeURIComponent(id));
+    history.pushState(null, "", "#/i/" + shortId(id));
     modalPushed = true; openItem(id, fromCard);
   }
 
@@ -778,7 +785,7 @@
   }
 
   function openItem(id, fromCard) {
-    const i = ITEMS.find(x => String(x.id) === String(id));
+    const i = findItem(id);
     curItem = i;
     if (!i) { closeModal(); return; }
     const s = SIDES[i.side];
@@ -858,8 +865,9 @@
   $("#modal").addEventListener("click", e => { if (e.target.closest("[data-close]")) closeModalNav(); });
   addEventListener("keydown", e => { if (e.key === "Escape" && modalOpen) closeModalNav(true); });
   $("#mShare").addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(location.href); $("#mShare").textContent = "Link copied"; }
-    catch (e) { $("#mShare").textContent = location.href; }
+    const link = curItem ? location.href.split("#")[0] + "#/i/" + shortId(curItem.id) : location.href;
+    try { await navigator.clipboard.writeText(link); $("#mShare").textContent = "Link copied"; }
+    catch (e) { $("#mShare").textContent = link; }
     setTimeout(() => $("#mShare").textContent = "Copy link to this piece", 1800);
   });
 
@@ -1164,7 +1172,7 @@
 
   function route() {
     const [a, b] = location.hash.replace(/^#\/?/, "").split("/");
-    if (a === "item" && b) { if (view !== "store") showStore(st.side || "all"); openItem(decodeURIComponent(b)); return; }
+    if ((a === "item" || a === "i") && b) { if (view !== "store") showStore(st.side || "all"); openItem(decodeURIComponent(b)); return; }
     closeModal(); modalPushed = false;
     if (a === "508" || a === "732" || a === "all") {
       if (view !== "store") DCFX.run(a === "all" ? "wipe" : a, () => showStore(a), fxLabel(a));
@@ -1180,7 +1188,7 @@
   DC.list().then(items => { ITEMS = items || []; computeJustSold(); }).catch(err => { console.error("Inventory failed to load", err); ITEMS = []; })
     .then(() => {
       const [a, b] = location.hash.replace(/^#\/?/, "").split("/");
-      if (a === "item" && b) { const it = ITEMS.find(x => String(x.id) === decodeURIComponent(b)); showStore(it?.side || "all"); openItem(decodeURIComponent(b)); }
+      if ((a === "item" || a === "i") && b) { const it = findItem(decodeURIComponent(b)); showStore(it?.side || "all"); openItem(decodeURIComponent(b)); }
       else if (a === "paid") {
         if (b === "cart") CART = []; else if (b) CART = CART.filter(x => x !== decodeURIComponent(b));
         history.replaceState(null, "", "#/all"); showStore("all"); thanks();
