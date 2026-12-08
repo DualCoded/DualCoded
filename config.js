@@ -15,7 +15,7 @@ window.DC_CONFIG = {
   // shown until the live numbers load (the Depop sync keeps the live ones up to date)
   DEPOP_STATS: { rating: 5, reviews: 16, sold: 48 },
   // sales that aren't on Depop, added to the Depop count for the "sold" total (update these by hand)
-  SOLD_ELSEWHERE: { vinted: 3, in_person: 23 },
+  SOLD_ELSEWHERE: { vinted: 3, in_person: 27 },
   // "Buy with card" through Square (the square-checkout Supabase function). Off until Square is connected;
   // a piece with its own square_url link always shows the button. Shipping must match square-checkout.ts.
   CARD_CHECKOUT: true,
