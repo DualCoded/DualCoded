@@ -57,7 +57,7 @@
   async function save(item) {
     const row = { ...item };
     if (row.status === "sold" && !row.sold_at) row.sold_at = new Date().toISOString();
-    if (row.status !== "sold") row.sold_at = null;
+    if (row.status !== "sold") { row.sold_at = null; if ("sold_via" in row) row.sold_via = null; }
     if (LIVE) {
       if (!row.id) delete row.id;
       const { data, error } = await client().from("items").upsert(row).select().single();
@@ -130,11 +130,23 @@
   // Depop shop rating / reviews / sold count (kept fresh by the Depop sync); config.js has a fallback
   async function stats() {
     if (LIVE) {
-      const { data, error } = await client().from("shop_stats").select("rating,reviews,sold,recent").eq("id", 1).maybeSingle();
+      const { data, error } = await client().from("shop_stats").select("*").eq("id", 1).maybeSingle();
       if (!error && data) return data;
     }
     return C.DEPOP_STATS || null;
   }
 
-  window.DC = { LIVE, list, listAll, save, remove, upload, auth, resetDemo, stats };
+  // "Sold in person": marks the piece sold and adds 1 to the in-person count (undo: back on the site, count -1).
+  // LIVE runs the sold_in_person database function (admins only), which does both at once. Returns the new count.
+  async function soldInPerson(item, undo = false) {
+    if (LIVE) {
+      const { data, error } = await client().rpc("sold_in_person", { item: item.id, undo });
+      if (error) throw new Error(/sold_in_person/.test(error.message) ? "Run the 'Sold in person' SQL in schema.sql first (Supabase > SQL Editor)." : error.message);
+      return data;
+    }
+    await save({ ...item, status: undo ? "available" : "sold", sold_via: undo ? null : "in_person" });
+    return null;
+  }
+
+  window.DC = { LIVE, list, listAll, save, remove, upload, auth, resetDemo, stats, soldInPerson };
 })();

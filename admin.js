@@ -35,7 +35,9 @@
   });
 
   // ---------- list ----------
+  let IN_PERSON = null;
   async function load() {
+    DC.stats().then(s => { if (s && s.in_person != null) { IN_PERSON = s.in_person; if (ITEMS.length) render(); } }).catch(() => {});
     try { ITEMS = await DC.listAll(); }
     catch (e) { $("#list").innerHTML = `<p class="msg">Could not load inventory: ${esc(e.message)}</p>`; return; }
     if (DC.LIVE && !ITEMS.length) {
@@ -58,16 +60,16 @@
       filter === "sold" ? i.status === "sold" : (i.side === filter && i.status !== "sold"));
     const live = ITEMS.filter(i => i.status === "available" || i.status === "hold");
     const val = live.reduce((s, i) => s + (+i.price || 0), 0);
-    $("#stats").textContent = `${live.length} up for sale ($${val.toLocaleString()} listed) · 508: ${live.filter(i => i.side === "508").length} · 732: ${live.filter(i => i.side === "732").length} · ${ITEMS.filter(i => i.status === "sold").length} sold`;
+    $("#stats").textContent = `${live.length} up for sale ($${val.toLocaleString()} listed) · 508: ${live.filter(i => i.side === "508").length} · 732: ${live.filter(i => i.side === "732").length} · ${ITEMS.filter(i => i.status === "sold").length} sold${IN_PERSON != null ? ` · ${IN_PERSON} sold in person` : ""}`;
     $("#list").innerHTML = list.map(i => {
       const color = i.side === "508" ? "var(--c508)" : "var(--c732)";
-      const pill = i.status === "hold" ? `<span class="pill">ON HOLD</span>` : i.status === "hidden" ? `<span class="pill">HIDDEN</span>` : i.featured ? `<span class="pill">FEATURED</span>` : "";
+      const pill = i.status === "sold" && i.sold_via === "in_person" ? `<span class="pill">IN PERSON</span>` : i.status === "hold" ? `<span class="pill">ON HOLD</span>` : i.status === "hidden" ? `<span class="pill">HIDDEN</span>` : i.featured ? `<span class="pill">FEATURED</span>` : "";
       return `<div class="row${i.status === "sold" ? " sold" : ""}" data-id="${esc(i.id)}">
         ${i.photos?.[0] ? `<img src="${esc(i.photos[0])}" alt="" referrerpolicy="no-referrer" loading="lazy">` : `<div class="noimg"></div>`}
         <div><h3>${esc(i.title)}${pill}</h3>
           <p><span class="side" style="color:${color}">${esc(i.side)}</span> · ${esc(i.brand || "")} · ${esc(i.size || "-")} · $${esc(i.price ?? "")}</p></div>
         <div class="acts">
-          ${i.status === "sold" ? `<button class="back-btn" data-act="avail">Back up</button>` : `<button class="sold-btn" data-act="sold">Sold</button>`}
+          ${i.status === "sold" ? `<button class="back-btn" data-act="avail">Back up</button>` : `<button class="sold-btn" data-act="sold">Sold</button><button class="sold-btn" data-act="person">Sold in person</button>`}
           <button data-act="edit">Edit</button>
         </div></div>`;
     }).join("") || `<p class="stats">Nothing here.</p>`;
@@ -86,8 +88,13 @@
     if (b.dataset.act === "edit") return openEditor(item);
     b.disabled = true;
     try {
-      await DC.save({ ...item, status: b.dataset.act === "sold" ? "sold" : "available" });
-      toast(b.dataset.act === "sold" ? "Marked sold" : "Back on the site");
+      if (b.dataset.act === "person") { await DC.soldInPerson(item); toast("Sold in person: +1 to the count"); }
+      // a piece sold in person goes back up through the same function, so the count drops by 1 too
+      else if (b.dataset.act === "avail" && item.sold_via === "in_person") { await DC.soldInPerson(item, true); toast("Back on the site (in-person count -1)"); }
+      else {
+        await DC.save({ ...item, status: b.dataset.act === "sold" ? "sold" : "available" });
+        toast(b.dataset.act === "sold" ? "Marked sold" : "Back on the site");
+      }
       await load();
     } catch (err) { alert(err.message); b.disabled = false; }
   });
@@ -184,7 +191,11 @@
     const sq = $("#fSquare").value.trim();
     if (sq || (editing && "square_url" in editing)) row.square_url = sq || null;
     $("#saveBtn").disabled = true;
-    try { await DC.save(row); closeEditor(); toast("Saved"); await load(); }
+    try {
+      // un-selling a piece that was sold in person takes it off the in-person count first
+      if (cur?.status === "sold" && cur.sold_via === "in_person" && row.status !== "sold") { await DC.soldInPerson(cur, true); row.sold_via = null; }
+      await DC.save(row); closeEditor(); toast("Saved"); await load();
+    }
     catch (err) { $("#edMsg").textContent = err.message || "Save failed"; }
     finally { $("#saveBtn").disabled = false; }
   });

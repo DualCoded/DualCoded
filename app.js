@@ -622,7 +622,8 @@
   let STATS = null;
   // sold online = Depop (live from the sync) + Vinted; in person kept separate (config SOLD_ELSEWHERE)
   const soldOnline = s => s ? (Number(s.sold) || 0) + (Number(C.SOLD_ELSEWHERE?.vinted) || 0) : 0;
-  const soldInPerson = () => Number(C.SOLD_ELSEWHERE?.in_person) || 0;
+  // in person: live from the database (the admin "Sold in person" button adds to it), else the number in config.js
+  const soldInPerson = () => Number(STATS?.in_person ?? C.SOLD_ELSEWHERE?.in_person) || 0;
   function stars(r) {
     const pct = Math.max(0, Math.min(5, Number(r) || 0)) / 5 * 100;
     return `<span class="stars" aria-hidden="true"><span>★★★★★</span><span class="stars-on" style="width:${pct}%">★★★★★</span></span>`;

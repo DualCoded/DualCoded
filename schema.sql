@@ -51,3 +51,33 @@ insert into admins (email) values
   ('you@example.com'),
   ('roommate@example.com')
 on conflict do nothing;
+
+-- ===== "Sold in person" button (admin page). Safe to run again. =====
+-- The in-person count lives in shop_stats.in_person (the Depop sync never touches it); items.sold_via marks which
+-- pieces were sold in person so "Back up" can take them off the count again.
+alter table items add column if not exists sold_via text;
+create table if not exists shop_stats (id int primary key default 1, rating numeric, reviews int, sold int,
+                                       updated_at timestamptz default now());
+alter table shop_stats add column if not exists in_person int;
+insert into shop_stats (id) values (1) on conflict (id) do nothing;
+update shop_stats set in_person = 34 where id = 1 and in_person is null;   -- starting count
+
+create or replace function sold_in_person(item uuid, undo boolean default false) returns int
+language plpgsql security definer set search_path = public as $$
+declare c int; n int;
+begin
+  if not is_admin() then raise exception 'admins only'; end if;
+  if undo then
+    update items set status = 'available', sold_at = null, sold_via = null
+     where id = item and status = 'sold' and sold_via = 'in_person';
+  else
+    update items set status = 'sold', sold_at = coalesce(sold_at, now()), sold_via = 'in_person'
+     where id = item and status <> 'sold';
+  end if;
+  get diagnostics c = row_count;   -- 0 when it was already in that state: the count doesn't move
+  update shop_stats set in_person = greatest(coalesce(in_person, 0) + case when undo then -c else c end, 0)
+   where id = 1 returning in_person into n;
+  return n;
+end $$;
+revoke all on function sold_in_person(uuid, boolean) from public;
+grant execute on function sold_in_person(uuid, boolean) to authenticated;
