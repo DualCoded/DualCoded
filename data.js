@@ -130,8 +130,21 @@
   // Depop shop rating / reviews / sold count (kept fresh by the Depop sync); config.js has a fallback
   async function stats() {
     if (LIVE) {
-      const { data, error } = await client().from("shop_stats").select("*").eq("id", 1).maybeSingle();
-      if (!error && data) return data;
+      // row 1 = Harrison's Depop (+ the in-person count), row 2 = Bao's Depop: shown as one shop
+      const { data, error } = await client().from("shop_stats").select("*").in("id", [1, 2]).order("id");
+      if (!error && data && data.length) {
+        const [h, ...rest] = data, all = data.filter(r => Number(r.reviews) > 0);
+        const reviews = all.reduce((n, r) => n + Number(r.reviews), 0);
+        const out = { ...h, sold: data.reduce((n, r) => n + (Number(r.sold) || 0), 0), reviews };
+        if (reviews) out.rating = all.reduce((n, r) => n + Number(r.rating) * Number(r.reviews), 0) / reviews;
+        // written reviews from both shops, newest first (by their "N months ago" wording), Harrison's first on ties
+        const age = a => { const m = String(a || "").match(/(\d+|an?|one)\s+(minute|hour|day|week|month|year)/i);
+          const n = m ? (/^\d/.test(m[1]) ? +m[1] : 1) : 0, u = { minute: 1 / 1440, hour: 1 / 24, day: 1, week: 7, month: 30, year: 365 };
+          return m ? n * u[m[2].toLowerCase()] : 1e9; };
+        const recent = data.flatMap(r => Array.isArray(r.recent) ? r.recent : []);
+        if (rest.length) out.recent = recent.map((r, i) => [r, i]).sort((x, y) => age(x[0].ago) - age(y[0].ago) || x[1] - y[1]).map(x => x[0]).slice(0, 30);
+        return out;
+      }
     }
     return C.DEPOP_STATS || null;
   }
