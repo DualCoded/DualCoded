@@ -16,21 +16,30 @@
   const money = n => { const v = Number(n); return v ? "$" + (v % 1 ? v.toFixed(2) : v) : ""; };
   const avail = side => ITEMS.filter(i => i.status !== "sold" && (side === "all" || i.side === side));
   const isNew = i => i.created_at && (Date.now() - Date.parse(i.created_at)) < 7 * 864e5;
-  // small diamond of colored "732"s for the 732 hero (rows of 1-2-3-2-1, overlapping like a print)
+  // 732 hero: a taped-up "sold" counter sticker with a silver cross charm swinging off its corner.
+  // Each piece sits in an .hc wrapper so it takes the scroll drift; the number is filled in by heroCounter().
   function clusterHTML() {
-    const rows = [1, 2, 3, 2, 1], w = 96, sx = w * .76, sy = w * DCFX.CROSS_RATIO * .5, out = [];
-    let k = 0;
-    rows.forEach((n, r) => {
-      for (let c = 0; c < n; c++) {
-        const x = 170 + (c - (n - 1) / 2) * sx - w / 2, y = 20 + r * sy;
-        const color = DCFX.CEM_NAMES[(r * 3 + c * 2 + 1) % DCFX.CEM_NAMES.length];
-        // wrapper takes the scroll drift (data-dx/dy = direction away from the diamond's center), the img keeps its stamp-in
-        out.push(`<i class="hc" data-dx="${(x + w / 2 - 170).toFixed(1)}" data-dy="${(y + w * .6 - 210).toFixed(1)}" style="left:${x}px;top:${y}px;z-index:${(k * 7) % 9}">` +
-          `<img src="${DCFX.cemURI(color)}" alt="" style="animation-delay:${.08 + (Math.abs(r - 2) + Math.abs(c - (n - 1) / 2)) * .09}s"></i>`);
-        k++;
-      }
-    });
-    return `<div class="hero-cluster" aria-hidden="true">${out.join("")}</div>`;
+    return `<div class="hero-cluster hk-wrap" aria-hidden="true">
+      <i class="hc" data-dx="-30" data-dy="10"><div class="hk"><span class="hk-n">&nbsp;</span><span class="hk-l">sold</span>
+        <span class="hk-r"><em>★★★★★</em> <b class="hk-rate"></b></span><span class="hk-f">Ships from Holmdel NJ</span></div></i>
+      <i class="hc" data-dx="60" data-dy="-50"><div class="hk-charm"><i class="hk-chain"></i><i class="hk-ring"></i><img src="${DCFX.cemURI("white")}" alt=""></div></i>
+    </div>`;
+  }
+  // fills the counter once the shop stats are in; counts up the first time per hero render
+  function heroCounter() {
+    const n = document.querySelector("#hero .hk-n");
+    if (!n || !STATS || n.dataset.done) return;
+    n.dataset.done = "1";
+    const total = soldOnline(STATS) + soldInPerson(), r = Number(STATS.rating);
+    const rate = n.closest(".hk").querySelector(".hk-rate");
+    rate.textContent = `${r.toFixed(1)} · ${STATS.reviews} reviews`;
+    if (REDUCE) { n.textContent = total; return; }
+    const t0 = performance.now() + 300, D = 1300;
+    (function tick(now) {
+      const k = Math.max(0, Math.min(1, (now - t0) / D));
+      n.textContent = Math.round(total * (1 - Math.pow(1 - k, 4)));
+      if (k < 1 && n.isConnected) requestAnimationFrame(tick);
+    })(performance.now());
   }
   const hash = s => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) | 0; return h; };
 
@@ -329,6 +338,7 @@
     hero.innerHTML = heroHTML(side);
     hero.classList.remove("anim"); void hero.offsetWidth; hero.classList.add("anim");
     setupHeroScroll();
+    heroCounter();
     buildFilters(); renderGrid(); renderSold(); playJustSold();
   }
 
@@ -638,6 +648,7 @@
       <span class="ls-line"><b>${online}</b> sold online${inPerson ? ` <span class="ls-dim">·</span> <b>${inPerson}</b> in person` : ""}</span></a>`;
     $("#soldCount").textContent = `· ${online} sold online${inPerson ? ` · ${inPerson} in person` : ""}`;
     renderTicker(s.recent);
+    heroCounter();
   }
 
   // reviews ticker along the bottom of the map: real Depop reviews (kept fresh by the sync), loops seamlessly
