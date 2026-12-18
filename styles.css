@@ -108,31 +108,13 @@ img { display: block; }
 /* ================= TRANSITIONS (fx.js) ================= */
 .fx { position: fixed; inset: 0; z-index: 100; pointer-events: none; overflow: hidden; }
 .fx-cluster-back { position: absolute; inset: 0; background: #050505; }
-.fx-tour { contain: strict; perspective: 1600px; perspective-origin: 30% 50%; }
-.tr-sheet { position: absolute; inset: 0; transform-origin: 0% 50%; will-change: transform; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.35); }
-.tr-fabric { position: absolute; inset: 0; background-color: #ebe5d9; background-size: 256px 256px; }
-.tr-fabric::after { content: ""; position: absolute; inset: 0;                     /* soft folds + vignette */
-  background:
-    linear-gradient(104deg, rgba(0,0,0,0) 18%, rgba(70,55,40,.07) 26%, rgba(255,255,255,.12) 31%, rgba(0,0,0,0) 40%),
-    linear-gradient(78deg, rgba(0,0,0,0) 58%, rgba(70,55,40,.06) 66%, rgba(255,255,255,.1) 71%, rgba(0,0,0,0) 80%),
-    radial-gradient(ellipse 85% 75% at 50% 48%, rgba(0,0,0,0) 55%, rgba(60,45,30,.22) 100%); }
-.tr-print { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6vh 16px; color: #1b1917;
-  -webkit-mask-size: 420px 420px; mask-size: 420px 420px; -webkit-mask-repeat: repeat; mask-repeat: repeat; }
-.tr-scrawl { font-family: "Kaushan Script", var(--marker); font-size: clamp(72px, 13.5vw, 190px); line-height: 1.05; transform: rotate(-8deg); white-space: nowrap; letter-spacing: -.02em; margin-bottom: -.05em; padding: 0 .1em; }
-.tr-scrawl span { display: inline-block; }
-.tr-swash { width: min(76vw, 640px); height: auto; margin: -.6vh 0 1.8vh; transform: rotate(-4deg); overflow: visible; }
-.tr-swash path { fill: none; stroke: #1b1917; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
-.tr-sub { font-family: var(--sans); font-weight: 800; font-stretch: 112%; font-size: clamp(13px, 1.6vw, 20px); letter-spacing: .55em; margin-right: -.55em; text-transform: uppercase; margin-bottom: 3.2vh; }
-.tr-cities { display: grid; grid-template-columns: repeat(2, minmax(0, auto)); grid-auto-flow: column; grid-template-rows: repeat(5, auto); gap: 1.1vh clamp(28px, 6vw, 96px); }
-.tr-row { display: flex; align-items: baseline; gap: .45em; font-family: var(--sans); font-weight: 700; font-stretch: 78%; font-size: clamp(20px, 2.8vw, 36px); letter-spacing: .1em; text-transform: uppercase; line-height: 1; transform-origin: 50% 0; }
-.tr-row i { font-style: normal; font-weight: 600; font-stretch: 100%; font-size: .5em; letter-spacing: .14em; border: 1.5px solid currentColor; padding: .15em .35em .1em; transform: translateY(-.25em); }
-.tr-row.home b { text-decoration: underline; text-decoration-thickness: .08em; text-underline-offset: .18em; }
-.tr-foot { margin-top: 3.4vh; font-family: var(--sans); font-weight: 800; font-stretch: 100%; font-size: clamp(11px, 1.25vw, 15px); letter-spacing: .42em; margin-right: -.42em; text-transform: uppercase; }
-.tr-shade { position: absolute; inset: 0; opacity: 0; pointer-events: none; background: linear-gradient(90deg, rgba(0,0,0,.05), rgba(0,0,0,.65)); }
-@media (max-width: 760px) {
-  .tr-cities { gap: 1vh 22px; }
-  .tr-row { font-size: 17px; letter-spacing: .06em; }
-}
+/* 732 · TAG: hand-styled DÜALCODED signature written out in white ink on black */
+.fx-sig { contain: strict; }
+.tg-paper { position: absolute; inset: 0; background: #0a0a0a; }
+.tg-art { position: absolute; left: 50%; top: 50%; width: min(86vw, 980px); transform: translate(-50%, -50%); overflow: visible; }
+.tg-art path { fill: none; stroke: #f3f1ec; stroke-width: 25; stroke-linecap: round; stroke-linejoin: round; }
+.tg-art .bulb, .tg-art .dot { fill: #f3f1ec; }
+.tg-sub { position: absolute; left: 50%; bottom: 13vh; transform: translateX(-50%); font: 700 12px var(--sans); letter-spacing: .42em; margin-right: -.42em; text-transform: uppercase; color: #f3f1ec; opacity: 0; white-space: nowrap; }
 .fb-box { position: absolute; z-index: 5; left: 50%; top: 50%; opacity: 0; transform: translate(-50%,-50%); background: #da1f26; padding: .06em .28em .14em; font-size: clamp(44px, 7.5vw, 112px); box-shadow: 0 10px 40px rgba(0,0,0,.18); }
 .fx-city { background: #050608; contain: strict; }
 .nc-scene { position: absolute; inset: 0; will-change: transform; transform-origin: 50% 62%; }

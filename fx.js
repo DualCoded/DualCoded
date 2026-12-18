@@ -1,5 +1,5 @@
 // Side transitions. Each run(swap) covers the screen, calls swap() while covered, then reveals.
-//   732: one of three, picked at random: colorful cross wall, night city, world tour.
+//   732: one of three, picked at random: colorful cross wall, night city (box logo), DÜALCODED tag.
 //   508: a pile of thrifted clothes falls in and stacks up, then the whole pile drops off the bottom.
 //   neutral: plain black wipe (back to map / "all").
 (function () {
@@ -245,108 +245,131 @@
     root.remove();
   }
 
-  // ================== 732 · WORLD TOUR (tour-tee back print) ==================
-  // An off-white cotton tee fills the screen; "dualcoded" is written on in marker letter by letter with
-  // a swash underline, a two-column city list stamps in like a tour-tee back print, then the whole
-  // shirt flips over in 3D to reveal the store. All ink carries a worn screen-print texture (mask).
-  const TOUR_CITIES = [["Holmdel", "732"], ["Brockton", "508"], ["New York"], ["Boston"], ["Tokyo"],
-                       ["London"], ["Paris"], ["Los Angeles"], ["Osaka"], ["Milan"]];
-  let tourTex = null;
-  function getTourTextures() {
-    if (tourTex) return tourTex;
-    // cotton: fine horizontal + vertical threads and fiber speckle, tiled over the base color
-    const f = document.createElement("canvas"); f.width = f.height = 256;
-    const fx = f.getContext("2d");
-    // threads in short broken runs with varying strength (a continuous grid reads as graph paper)
-    for (let y = 0; y < 256; y++) {
-      for (let x = 0; x < 256;) {
-        const run = 6 + Math.random() * 40;
-        fx.fillStyle = `rgba(${Math.random() < .5 ? "255,255,255" : "80,68,55"},${(Math.random() * .028).toFixed(3)})`;
-        fx.fillRect(x, y, run, 1); x += run;
-      }
-    }
-    for (let x = 0; x < 256; x++) {
-      for (let y = 0; y < 256;) {
-        const run = 6 + Math.random() * 40;
-        fx.fillStyle = `rgba(${Math.random() < .5 ? "255,255,255" : "80,68,55"},${(Math.random() * .022).toFixed(3)})`;
-        fx.fillRect(x, y, 1, run); y += run;
-      }
-    }
-    for (let i = 0; i < 3200; i++) { fx.fillStyle = `rgba(60,50,40,${(Math.random() * .06).toFixed(3)})`; fx.fillRect(Math.random() * 256, Math.random() * 256, Math.random() < .2 ? 2 : 1, 1); }
-    // worn ink: opaque everywhere except speckled holes, a few blotches and hairline cracks
-    const m = document.createElement("canvas"); m.width = m.height = 420;
-    const mx = m.getContext("2d");
-    mx.fillStyle = "#000"; mx.fillRect(0, 0, 420, 420);
-    mx.globalCompositeOperation = "destination-out";
-    for (let i = 0; i < 5200; i++) {
-      mx.fillStyle = `rgba(0,0,0,${(.25 + Math.random() * .75).toFixed(2)})`;
-      const r = Math.random() < .93 ? .5 + Math.random() * .7 : 1.2 + Math.random() * 1.6;
-      mx.beginPath(); mx.arc(Math.random() * 420, Math.random() * 420, r, 0, Math.PI * 2); mx.fill();
-    }
-    for (let i = 0; i < 26; i++) {                                   // blotches: clusters of tiny holes
-      const bx = Math.random() * 420, by = Math.random() * 420, br = 6 + Math.random() * 16;
-      for (let j = 0; j < 70; j++) {
-        const a = Math.random() * 6.28, d = Math.random() * br;
-        mx.fillStyle = `rgba(0,0,0,${(.3 + Math.random() * .6).toFixed(2)})`;
-        mx.fillRect(bx + Math.cos(a) * d, by + Math.sin(a) * d, 1.4, 1.4);
-      }
-    }
-    mx.lineWidth = .7; mx.strokeStyle = "rgba(0,0,0,.85)";
-    for (let i = 0; i < 34; i++) {                                   // hairline cracks: short random walks
-      let x = Math.random() * 420, y = Math.random() * 420, a = Math.random() * 6.28;
-      mx.beginPath(); mx.moveTo(x, y);
-      for (let j = 0; j < 9; j++) { a += (Math.random() - .5) * 1.1; x += Math.cos(a) * 5; y += Math.sin(a) * 5; mx.lineTo(x, y); }
-      mx.stroke();
-    }
-    return (tourTex = { fabric: f.toDataURL(), wear: m.toDataURL() });
+  // ================== 732 · TAG (hand-styled DÜALCODED signature) ==================
+  // The word is written out stroke by stroke like a marker tag in white ink on black, each open stroke
+  // end swells into a round "bone" blob, the Ü's two dots drop in last, then the tag punches toward the
+  // camera while the black lifts off to the store. Letterforms drawn from scratch for dualcoded.
+  const STROKES = [
+    // D: tall leaning stem that drips low, sharp chevron bowl
+    { d: "M124 96 C121 200 116 330 110 470", b: "se" },
+    { d: "M122 176 L204 262 L118 372", b: "" },
+    // Ü: left leg down, kicks up into the right leg, which drops past the line
+    { d: "M232 250 L222 362 L262 324", b: "s" },
+    { d: "M272 240 C274 300 276 360 282 424", b: "se" },
+    // a: spiky bowl + stem
+    { d: "M368 262 L318 354 L370 340", b: "" },
+    { d: "M372 246 L378 386", b: "e" },
+    // l: tallest stroke
+    { d: "M414 64 C418 170 418 290 422 392", b: "se" },
+    // C: pointed, both tips swell
+    { d: "M530 196 L454 284 L530 370", b: "se" },
+    // o: angular loop
+    { d: "M586 256 L552 318 L588 368 L620 312 Z", b: "" },
+    // d
+    { d: "M716 270 L660 344 L718 352", b: "" },
+    { d: "M718 90 C720 190 722 300 726 392", b: "se" },
+    // e: sharp loop
+    { d: "M752 322 L812 304 L780 256 L748 332 L812 366", b: "e" },
+    // final d: stem plunges way below, signature tail
+    { d: "M898 272 L842 344 L900 354", b: "" },
+    { d: "M900 118 C902 260 904 400 910 536", b: "se" },
+    // crossbar slicing through the tall strokes
+    { d: "M346 150 C480 146 640 146 786 140", b: "se" },
+    // long low slash, coming in from the left across the word
+    { d: "M40 352 C240 342 520 338 668 330", b: "se" },
+  ];
+  const DOTS = [[236, 196, 18, 21], [276, 186, 17, 20]];   // Ü dots: cx, cy, rx, ry
+
+  const NS = "http://www.w3.org/2000/svg";
+  function build() {
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 1000 560");
+    svg.setAttribute("class", "tg-art");
+    svg.setAttribute("aria-hidden", "true");
+    // a little ink wobble on the edges so it reads hand-made, not vector-clean
+    svg.innerHTML = `<defs><filter id="tgInk" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence type="fractalNoise" baseFrequency=".022" numOctaves="1" seed="7" result="n"/>
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="5" result="d"/>
+        <feGaussianBlur in="d" stdDeviation="3.2" result="b"/>
+        <feColorMatrix in="b" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10" result="g"/>
+        <feComposite in="d" in2="g" operator="atop"/></filter></defs><g filter="url(#tgInk)"></g>`;
+    const g = svg.querySelector("g");
+    const strokes = STROKES.map(s => {
+      const p = document.createElementNS(NS, "path");
+      p.setAttribute("d", s.d);
+      g.appendChild(p);
+      return { el: p, spec: s };
+    });
+    return { svg, g, strokes };
   }
-  (window.requestIdleCallback || (f => setTimeout(f, 1800)))(() => getTourTextures());
 
-  async function tour(swap) {
-    const tex = getTourTextures();
-    const root = layer("fx-tour");
-    const letters = [..."dualcoded"].map(c => `<span>${c}</span>`).join("");
-    const rows = TOUR_CITIES.map(([city, code], i) =>
-      `<div class="tr-row${code ? " home" : ""}" style="--i:${i}"><b>${city}</b>${code ? `<i>${code}</i>` : ""}</div>`).join("");
-    root.innerHTML = `<div class="tr-sheet">
-        <div class="tr-fabric" style="background-image:url(${tex.fabric})"></div>
-        <div class="tr-print" style="-webkit-mask-image:url(${tex.wear});mask-image:url(${tex.wear})">
-          <div class="tr-scrawl">${letters}</div>
-          <svg class="tr-swash" viewBox="0 0 600 60" aria-hidden="true"><path d="M14,40 C110,16 230,52 352,30 S520,10 586,24" pathLength="1"/></svg>
-          <div class="tr-sub">World Tour</div>
-          <div class="tr-cities">${rows}</div>
-          <div class="tr-foot">We buy and sell clothes</div>
-        </div>
-        <div class="tr-shade"></div>
-      </div>`;
-    const $ = s => root.querySelector(s);
-    const sheet = $(".tr-sheet"), shade = $(".tr-shade");
+  // a bone-end blob, a little fatter than the stroke and stretched along its direction
+  function bulb(g, path, atEnd) {
+    const L = path.getTotalLength();
+    const a = path.getPointAtLength(atEnd ? L : 0), b = path.getPointAtLength(atEnd ? Math.max(0, L - 6) : Math.min(L, 6));
+    const ang = Math.atan2(a.y - b.y, a.x - b.x) * 180 / Math.PI;
+    const e = document.createElementNS(NS, "ellipse");
+    e.setAttribute("class", "bulb");
+    e.setAttribute("rx", 20); e.setAttribute("ry", 16.5);
+    e.setAttribute("cx", a.x + Math.cos(ang * Math.PI / 180) * 3); e.setAttribute("cy", a.y + Math.sin(ang * Math.PI / 180) * 3);
+    e.style.transformBox = "fill-box"; e.style.transformOrigin = "center";
+    e.dataset.rot = `rotate(${ang.toFixed(1)}deg)`;
+    e.style.transform = e.dataset.rot;
+    g.appendChild(e);
+    return e;
+  }
 
-    // Every reveal is scheduled up front (fill:"both" hides the print from the very first frame),
-    // so nothing is visible while the shirt slides in and each piece appears exactly once.
-    const B = 520; // print starts writing as the shirt settles
-    // 1) the shirt slides up into view, settling with a slight tilt correction
-    const slide = sheet.animate([{ transform: "translate3d(0,100%,0) rotate(2deg)" }, { transform: "translate3d(0,-1.5%,0) rotate(-.4deg)", offset: .75 },
-                              { transform: "translate3d(0,0,0) rotate(0)" }], { duration: 560, easing: "cubic-bezier(.2,.8,.25,1)", fill: "both" });
-    // 2) "dualcoded" written on in marker, letter by letter (clip reveal, slack on the right for the slant)
-    root.querySelectorAll(".tr-scrawl span").forEach((s, i) => s.animate(
-      [{ clipPath: "inset(-30% 100% -30% -10%)", transform: "translateY(2px)" }, { clipPath: "inset(-30% -30% -30% -10%)", transform: "translateY(0)" }],
-      { duration: 150, delay: B + i * 62, easing: "cubic-bezier(.4,0,.3,1)", fill: "both" }));
-    $(".tr-swash path").animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 380, delay: B + 9 * 62 + 40, easing: "cubic-bezier(.6,0,.2,1)", fill: "both" });
-    $(".tr-sub").animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 480, delay: B + 520, easing: "cubic-bezier(.16,1,.3,1)", fill: "both" });
-    // 3) city rows stamp in like a back print
-    root.querySelectorAll(".tr-row").forEach((r, i) => r.animate(
-      [{ opacity: 0, transform: "perspective(500px) rotateX(-70deg) translateY(-6px)" }, { opacity: 1, transform: "perspective(500px) rotateX(0) translateY(0)" }],
-      { duration: 380, delay: B + 760 + i * 55, easing: "cubic-bezier(.2,.8,.25,1)", fill: "both" }));
-    $(".tr-foot").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, delay: B + 1400, fill: "both" });
-    await done(slide);
-    await sleep(B + 2050 - 560);
+  async function tag(swap) {
+    const root = layer("fx-sig");
+    root.innerHTML = `<div class="tg-paper"></div><div class="tg-sub">Holmdel NJ · 732</div>`;
+    const { svg, g, strokes } = build();
+    root.appendChild(svg);
+    const paper = root.querySelector(".tg-paper"), sub = root.querySelector(".tg-sub");
+    const lens = strokes.map(s => s.el.getTotalLength());
+    strokes.forEach((s, i) => { s.el.style.strokeDasharray = lens[i]; s.el.style.strokeDashoffset = lens[i]; });
+
+    // 1) black comes up fast
+    await done(root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out", fill: "both" }));
+
+    // 2) write it: strokes overlap a little, timed by length so the "pen" moves at a steady pace
+    let t = 0;
+    const writes = strokes.map((s, i) => {
+      const dur = Math.max(70, lens[i] / 1.9), start = t;
+      t += dur * .62;
+      const a = s.el.animate([{ strokeDashoffset: lens[i] }, { strokeDashoffset: 0 }],
+        { duration: dur, delay: start, easing: "cubic-bezier(.45,.05,.35,1)", fill: "both" });
+      const pops = [];
+      if (s.spec.b.includes("s")) pops.push([bulb(g, s.el, false), start]);
+      if (s.spec.b.includes("e")) pops.push([bulb(g, s.el, true), start + dur]);
+      pops.forEach(([e, at]) => e.animate(
+        [{ transform: e.dataset.rot + " scale(0)" }, { transform: e.dataset.rot + " scale(1.25)", offset: .6 }, { transform: e.dataset.rot + " scale(1)" }],
+        { duration: 240, delay: at - 40, easing: "cubic-bezier(.3,1.4,.5,1)", fill: "both" }));
+      return a;
+    });
+    // 3) the Ü dots drop in last
+    const end = t + 120;
+    DOTS.forEach(([cx, cy, rx, ry], k) => {
+      const d = document.createElementNS(NS, "ellipse");
+      d.setAttribute("class", "dot");
+      d.setAttribute("cx", cx); d.setAttribute("cy", cy); d.setAttribute("rx", rx); d.setAttribute("ry", ry);
+      d.style.transformBox = "fill-box"; d.style.transformOrigin = "center";
+      g.appendChild(d);
+      d.animate([{ transform: "translateY(-46px) scale(.4)", opacity: 0 }, { transform: "translateY(4px) scale(1.15,.85)", opacity: 1, offset: .65 }, { transform: "none", opacity: 1 }],
+        { duration: 300, delay: end + k * 110, easing: "cubic-bezier(.3,.9,.4,1)", fill: "both" });
+    });
+    sub.animate([{ opacity: 0, transform: "translate(-50%, 8px)" }, { opacity: .7, transform: "translate(-50%, 0)" }],
+      { duration: 380, delay: end, easing: "cubic-bezier(.16,1,.3,1)", fill: "both" });
+    await Promise.all(writes.map(done));
+    await sleep(end - t + 110 + 300 + 260);
+
+    // 4) hand-off: the tag punches toward the camera while the black lifts away to the store
     swap();
-    await sleep(60);
-    // 4) the shirt flips over (hinged at the left edge) with shading, revealing the store
-    shade.animate([{ opacity: 0 }, { opacity: .55 }], { duration: 640, easing: "ease-in", fill: "forwards" });
-    await done(sheet.animate([{ transform: "rotateY(0deg) scale(1)" }, { transform: "rotateY(-95deg) scale(.96)" }],
-      { duration: 680, easing: "cubic-bezier(.55,0,.75,.35)", fill: "forwards" }));
+    await sleep(70);
+    svg.animate([{ transform: "translate(-50%,-50%) scale(1)", opacity: 1 }, { transform: "translate(-50%,-50%) scale(1.35)", opacity: 0 }],
+      { duration: 420, easing: "cubic-bezier(.5,0,.75,0)", fill: "forwards" });
+    sub.animate([{ opacity: .7 }, { opacity: 0 }], { duration: 160, fill: "forwards" });
+    await done(paper.animate([{ transform: "translateY(0)" }, { transform: "translateY(-104%)" }],
+      { duration: 560, delay: 120, easing: "cubic-bezier(.7,0,.2,1)", fill: "both" }));
     root.remove();
   }
 
@@ -474,7 +497,7 @@
     if (running) { swap(); return; }
     running = true;
     // 732 picks one of its transitions at random each time
-    const pool = [cluster, nightcity, tour];
+    const pool = [cluster, nightcity, tag];
     const fx732 = pool[(Math.random() * pool.length) | 0];
     document.body.classList.add("fx-hold");
     // every transition starts its reveal right after swap() (+60-90ms), so release with it
@@ -484,5 +507,5 @@
     finally { running = false; release(); }
   }
 
-  window.DCFX = { run, whenRevealed, _nightcity: nightcity, _tour: tour, cemURI: n => CEM_URI[n] || CEM_URI.white, CEM, CEM_NAMES, CROSS_RATIO };
+  window.DCFX = { run, whenRevealed, _nightcity: nightcity, _tag: tag, cemURI: n => CEM_URI[n] || CEM_URI.white, CEM, CEM_NAMES, CROSS_RATIO };
 })();
