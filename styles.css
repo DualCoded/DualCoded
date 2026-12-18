@@ -133,19 +133,7 @@ img { display: block; }
   .tr-cities { gap: 1vh 22px; }
   .tr-row { font-size: 17px; letter-spacing: .06em; }
 }
-.fx-bats { contain: strict; }
-.fx-bats canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; }
-.bt-bg { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse 75% 65% at 50% 46%, #2b1215 0%, #160a0c 38%, #070405 72%, #020102 100%); }
-.bt-glow { position: absolute; z-index: 1; left: 50%; top: 50%; width: min(90vw, 900px); height: min(55vw, 420px); opacity: 0; transform: translate(-50%,-50%); border-radius: 50%;
   background: radial-gradient(closest-side, rgba(255,226,226,.16), rgba(170,40,50,.12) 45%, rgba(0,0,0,0) 100%); }
-.bt-grain { position: absolute; inset: -60px; z-index: 4; opacity: 0; pointer-events: none; will-change: transform; animation: btGrain .5s steps(3) infinite; }
-@keyframes btGrain { 0% { transform: translate(0,0); } 33% { transform: translate(-37px, 21px); } 66% { transform: translate(24px,-33px); } 100% { transform: translate(0,0); } }
-.bt-mark { position: absolute; z-index: 3; left: 50%; top: 50%; transform: translate(-50%,-50%); opacity: 0; will-change: transform, opacity, filter; display: flex; flex-direction: column; align-items: center; color: #f4f4f4; white-space: nowrap; }
-.bt-mark svg { position: absolute; left: 50%; top: 50%; width: 118%; transform: translate(-50%,-56%); overflow: visible; }
-.bt-mark span { text-shadow: 0 0 18px rgba(255,235,235,.35), 0 0 2px rgba(255,255,255,.6); }
-.bt-mark svg { filter: drop-shadow(0 0 6px rgba(255,230,230,.45)); }
-.bt-ring { fill: none; stroke: #f4f4f4; stroke-width: 3.5; stroke-dasharray: 1; stroke-dashoffset: 1; stroke-linecap: round; }
-.bt-mark span { font-family: var(--sans); font-weight: 500; font-stretch: 125%; font-size: clamp(22px, 3.6vw, 46px); letter-spacing: .42em; margin-right: -.42em; }
 .fb-box { position: absolute; z-index: 5; left: 50%; top: 50%; opacity: 0; transform: translate(-50%,-50%); background: #da1f26; padding: .06em .28em .14em; font-size: clamp(44px, 7.5vw, 112px); box-shadow: 0 10px 40px rgba(0,0,0,.18); }
 .fx-city { background: #050608; contain: strict; }
 .nc-scene { position: absolute; inset: 0; will-change: transform; transform-origin: 50% 62%; }

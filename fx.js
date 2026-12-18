@@ -1,5 +1,5 @@
 // Side transitions. Each run(swap) covers the screen, calls swap() while covered, then reveals.
-//   732: one of four, picked at random: colorful cross wall, night city, bats, world tour.
+//   732: one of three, picked at random: colorful cross wall, night city, world tour.
 //   508: a pile of thrifted clothes falls in and stacks up, then the whole pile drops off the bottom.
 //   neutral: plain black wipe (back to map / "all").
 (function () {
@@ -245,187 +245,6 @@
     root.remove();
   }
 
-  // ================== 732 · BATS (dark, Opium-style mood) ==================
-  // A swarm of bats pours in from the edges while the screen sinks into a deep red-black haze, a wide
-  // spaced-out DUALCODED wordmark strobes on in a soft glow with a thin swoosh ring, then the bats
-  // burst outward toward the viewer and the store opens up behind them.
-  // Bats: real wing structure (arm + finger bones, scalloped membrane), shaded body; far bats are
-  // smaller, softer and hazier, near bats sharp and black. Pre-rendered flap frames keep it at 60 fps.
-  function drawBat(ctx, f, tone) {
-    // unit bat at the origin, wingspan ~2; f = flap, -1 (down) .. 1 (up)
-    const P = (x, y) => [x, y];
-    for (const m of [1, -1]) {
-      const S = P(m * .07, -.06), E = P(m * .3, -.17 - .26 * f), Wr = P(m * .5, -.22 - .42 * f);
-      const T1 = P(m * 1.0, -.34 - .55 * f), T2 = P(m * .93, .02 - .32 * f), T3 = P(m * .72, .24 - .16 * f);
-      const T4 = P(m * .44, .3 - .05 * f), Hp = P(m * .09, .2);
-      // concave scallop between two finger tips: control point pulled in toward the wrist
-      const sc = (a, b, k) => [(a[0] + b[0]) / 2 * (1 - k) + Wr[0] * k, (a[1] + b[1]) / 2 * (1 - k) + Wr[1] * k];
-      ctx.beginPath();
-      ctx.moveTo(...S);
-      ctx.quadraticCurveTo(...E, ...Wr);
-      ctx.quadraticCurveTo(m * .78, -.36 - .52 * f, ...T1);
-      ctx.quadraticCurveTo(...sc(T1, T2, .28), ...T2);
-      ctx.quadraticCurveTo(...sc(T2, T3, .3), ...T3);
-      ctx.quadraticCurveTo(...sc(T3, T4, .26), ...T4);
-      ctx.quadraticCurveTo(m * .26, .16, ...Hp);
-      ctx.closePath();
-      ctx.fillStyle = tone.wing;
-      ctx.fill();
-      // arm and finger bones
-      ctx.beginPath();
-      ctx.moveTo(...S); ctx.quadraticCurveTo(...E, ...Wr);
-      for (const T of [T1, T2, T3]) { ctx.moveTo(...Wr); ctx.lineTo(...T); }
-      ctx.strokeStyle = tone.bone; ctx.lineWidth = .028; ctx.lineCap = "round";
-      ctx.stroke();
-    }
-    // body, head, ears
-    ctx.fillStyle = tone.body;
-    ctx.beginPath();
-    ctx.ellipse(0, .04, .085, .17, 0, 0, Math.PI * 2);
-    ctx.moveTo(.07, -.12); ctx.arc(0, -.12, .07, 0, Math.PI * 2);
-    ctx.moveTo(-.035, -.16); ctx.lineTo(-.065, -.27); ctx.lineTo(-.008, -.175);
-    ctx.moveTo(.035, -.16); ctx.lineTo(.065, -.27); ctx.lineTo(.008, -.175);
-    ctx.fill();
-  }
-
-  const BAT_FRAMES = 16, BAT_BASE = 56;
-  // bones darker than the membrane (no "skeleton" look); a faint dark-red rim glow is baked in so
-  // silhouettes still read against the red-black haze
-  const BAT_TONES = {
-    near: { wing: "#0c0809", bone: "#030202", body: "#030202", blur: 0, rim: "rgba(170,45,55,.55)" },
-    far: { wing: "#1d0d10", bone: "#140709", body: "#150709", blur: 1.2, rim: "rgba(120,30,40,.35)" },
-  };
-  let batSprites = null;
-  function getBatSprites() {
-    if (batSprites) return batSprites;
-    const w = Math.ceil(BAT_BASE * 2.4), h = Math.ceil(BAT_BASE * 2);
-    const make = (tone, res) => Array.from({ length: BAT_FRAMES }, (_, i) => {
-      const c = document.createElement("canvas");
-      c.width = Math.ceil(w * res); c.height = Math.ceil(h * res);
-      const x = c.getContext("2d");
-      x.scale(res, res);
-      x.filter = tone.blur ? `blur(${tone.blur}px)` : "none";
-      x.shadowColor = tone.rim; x.shadowBlur = 5 * res;
-      x.translate(w / 2, h / 2); x.scale(BAT_BASE, BAT_BASE);
-      drawBat(x, -1 + 2 * i / (BAT_FRAMES - 1), tone);
-      return c;
-    });
-    // two sizes of every frame: small bats use the small set, so nothing big gets shrunk every frame
-    batSprites = {
-      near: make(BAT_TONES.near, 2), nearSm: make(BAT_TONES.near, .6),
-      far: make(BAT_TONES.far, 1), farSm: make(BAT_TONES.far, .5), w, h,
-    };
-    return batSprites;
-  }
-  let grainURL = null;
-  function getGrain() {
-    if (grainURL) return grainURL;
-    const c = document.createElement("canvas"); c.width = c.height = 180;
-    const x = c.getContext("2d"), img = x.createImageData(180, 180);
-    for (let i = 0; i < img.data.length; i += 4) {
-      const v = Math.random() * 255;
-      img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 14;
-    }
-    x.putImageData(img, 0, 0);
-    return (grainURL = c.toDataURL());
-  }
-  (window.requestIdleCallback || (f => setTimeout(f, 1600)))(() => {
-    const s = getBatSprites(); getGrain();
-    // draw every frame once into a throwaway canvas so the first bats run doesn't pay the upload cost mid-flight
-    const c = document.createElement("canvas"); c.width = c.height = 8;
-    const x = c.getContext("2d");
-    [s.near, s.nearSm, s.far, s.farSm].forEach(set => set.forEach(f => x.drawImage(f, 0, 0, 8, 8)));
-  });
-
-  async function bats(swap) {
-    const sprites = getBatSprites();
-    const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2);
-    const root = layer("fx-bats");
-    root.innerHTML = `<div class="bt-bg"></div><div class="bt-glow"></div><canvas></canvas>
-      <div class="bt-mark"><svg viewBox="0 0 600 140" aria-hidden="true"><ellipse class="bt-ring" cx="300" cy="72" rx="290" ry="46" transform="rotate(-6 300 72)" pathLength="1"/></svg><span>DUALCODED</span></div>
-      <div class="bt-grain" style="background-image:url(${getGrain()})"></div>`;
-    const bg = root.querySelector(".bt-bg"), glow = root.querySelector(".bt-glow"), grain = root.querySelector(".bt-grain");
-    const mark = root.querySelector(".bt-mark"), ring = root.querySelector(".bt-ring");
-    const cv = root.querySelector("canvas");
-    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    const ctx = cv.getContext("2d");
-    ctx.scale(dpr, dpr);
-    ctx.imageSmoothingQuality = "high";
-
-    // swarm: each bat enters from an edge heading across the screen; drawn far-to-near
-    const N = W < 760 ? 90 : 170, cx = W / 2, cy = H / 2;
-    const swarm = Array.from({ length: N }, () => {
-      const side = Math.random() * 4 | 0, depth = Math.random();
-      const x = side === 0 ? -90 : side === 1 ? W + 90 : rnd(-40, W + 40);
-      const y = side === 2 ? -90 : side === 3 ? H + 90 : rnd(-40, H + 40);
-      const tx = rnd(W * .05, W * .95), ty = rnd(H * .05, H * .95);
-      const sp = rnd(.55, 1.05) * (W < 760 ? .7 : 1) * (.6 + depth * .6);  // far bats drift slower
-      const d = Math.hypot(tx - x, ty - y) || 1;
-      return { x, y, vx: (tx - x) / d * sp, vy: (ty - y) / d * sp, s: 12 + depth * depth * 56, far: depth < .45,
-               ph: rnd(0, 6.28), fs: rnd(.018, .03), delay: rnd(0, 420), wob: rnd(0, 6.28) };
-    }).sort((a, b) => a.s - b.s);
-
-    let phase = "in", t0 = performance.now(), last = t0, live = true;
-    const frame = now => {
-      if (!live) return;
-      const dt = Math.min(40, now - last); last = now;
-      const el = now - t0;
-      ctx.clearRect(0, 0, W, H);
-      for (const b of swarm) {
-        if (phase === "in" && el < b.delay) continue;
-        if (phase === "out") {                                   // burst outward, toward the viewer
-          const dx = b.x - cx, dy = b.y - cy, d = Math.hypot(dx, dy) || 1;
-          b.vx += dx / d * .09 * dt / 16; b.vy += dy / d * .09 * dt / 16;
-          b.s *= 1 + .022 * dt / 16;
-        } else {
-          b.wob += .05 * dt / 16;
-          b.vx += Math.cos(b.wob) * .006 * dt / 16; b.vy += Math.sin(b.wob * 1.3) * .006 * dt / 16;
-        }
-        b.x += b.vx * dt; b.y += b.vy * dt;
-        b.ph += b.fs * dt;
-        const far = b.far && phase !== "out", small = b.s < 30;
-        const set = far ? (small ? sprites.farSm : sprites.far) : (small ? sprites.nearSm : sprites.near);
-        const spr = set[Math.round((Math.sin(b.ph) + 1) / 2 * (BAT_FRAMES - 1))];
-        const k = b.s / BAT_BASE, w = sprites.w * k, h = sprites.h * k;
-        if (b.x < -w || b.x > W + w || b.y < -h || b.y > H + h) continue;   // off screen: skip the draw
-        // one setTransform per bat instead of save/translate/rotate/restore (cheaper per frame)
-        const a = Math.atan2(b.vy, b.vx) * .22, cs = Math.cos(a) * dpr, sn = Math.sin(a) * dpr;
-        ctx.setTransform(cs, sn, -sn, cs, b.x * dpr, b.y * dpr);
-        ctx.drawImage(spr, -w / 2, -h / 2, w, h);
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      requestAnimationFrame(frame);
-    };
-    requestAnimationFrame(frame);
-
-    // 1) swarm pours in; the screen sinks into red-black haze behind it
-    bg.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 650, delay: 200, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "both" });
-    grain.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, delay: 500, fill: "both" });
-    await sleep(900);
-    // 2) glow swells, wordmark strobes on, swoosh ring draws around it
-    glow.animate([{ opacity: 0, transform: "translate(-50%,-50%) scale(.7)" }, { opacity: 1, transform: "translate(-50%,-50%) scale(1)" }],
-      { duration: 1400, easing: "cubic-bezier(.2,.7,.3,1)", fill: "both" });
-    // smooth reveal: fades up out of a soft blur and settles into focus (no flicker)
-    // opacity + scale only: an animated blur repaints the glowing text every frame and drops frames
-    mark.animate([{ opacity: 0, transform: "translate(-50%,-50%) scale(1.06)" },
-                  { opacity: 1, transform: "translate(-50%,-50%) scale(1)" }],
-      { duration: 850, easing: "cubic-bezier(.22,.8,.3,1)", fill: "both" });
-    ring.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 800, delay: 180, easing: "cubic-bezier(.5,0,.2,1)", fill: "both" });
-    await sleep(1150);
-    swap();
-    await sleep(60);
-    // 3) out: wordmark cuts, bats burst toward the viewer, the haze lifts
-    mark.animate([{ opacity: 1, transform: "translate(-50%,-50%) scale(1)" }, { opacity: 0, transform: "translate(-50%,-50%) scale(1.04)" }],
-      { duration: 240, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" });
-    glow.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" });
-    grain.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, delay: 120, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" });
-    phase = "out";
-    await done(bg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 520, delay: 160, easing: "ease-out", fill: "forwards" }));
-    await sleep(380);
-    live = false;
-    root.remove();
-  }
-
   // ================== 732 · WORLD TOUR (tour-tee back print) ==================
   // An off-white cotton tee fills the screen; "dualcoded" is written on in marker letter by letter with
   // a swash underline, a two-column city list stamps in like a tour-tee back print, then the whole
@@ -655,7 +474,7 @@
     if (running) { swap(); return; }
     running = true;
     // 732 picks one of its transitions at random each time
-    const pool = [cluster, nightcity, bats, tour];
+    const pool = [cluster, nightcity, tour];
     const fx732 = pool[(Math.random() * pool.length) | 0];
     document.body.classList.add("fx-hold");
     // every transition starts its reveal right after swap() (+60-90ms), so release with it
@@ -665,5 +484,5 @@
     finally { running = false; release(); }
   }
 
-  window.DCFX = { run, whenRevealed, _nightcity: nightcity, _bats: bats, _tour: tour, cemURI: n => CEM_URI[n] || CEM_URI.white, CEM, CEM_NAMES, CROSS_RATIO };
+  window.DCFX = { run, whenRevealed, _nightcity: nightcity, _tour: tour, cemURI: n => CEM_URI[n] || CEM_URI.white, CEM, CEM_NAMES, CROSS_RATIO };
 })();
