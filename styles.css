@@ -133,7 +133,6 @@ img { display: block; }
   .tr-cities { gap: 1vh 22px; }
   .tr-row { font-size: 17px; letter-spacing: .06em; }
 }
-  background: radial-gradient(closest-side, rgba(255,226,226,.16), rgba(170,40,50,.12) 45%, rgba(0,0,0,0) 100%); }
 .fb-box { position: absolute; z-index: 5; left: 50%; top: 50%; opacity: 0; transform: translate(-50%,-50%); background: #da1f26; padding: .06em .28em .14em; font-size: clamp(44px, 7.5vw, 112px); box-shadow: 0 10px 40px rgba(0,0,0,.18); }
 .fx-city { background: #050608; contain: strict; }
 .nc-scene { position: absolute; inset: 0; will-change: transform; transform-origin: 50% 62%; }
