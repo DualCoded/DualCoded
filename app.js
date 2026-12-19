@@ -13,6 +13,8 @@
   let map = null;
 
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // Depop photo at a smaller size instead of the 1280px original: P4 210px, P5 320px, P6 480px, P1 640px, P7 960px. Other URLs pass through.
+  const pic = (u, size) => String(u ?? "").replace(/(\/\/media-photos\.depop\.com\/.+\/)P0\.jpg(?=$|\?)/, `$1${size}.jpg`);
   const money = n => { const v = Number(n); return v ? "$" + (v % 1 ? v.toFixed(2) : v) : ""; };
   const avail = side => ITEMS.filter(i => i.status !== "sold" && (side === "all" || i.side === side));
   const isNew = i => i.created_at && (Date.now() - Date.parse(i.created_at)) < 7 * 864e5;
@@ -179,7 +181,7 @@
         list.forEach((it, k) => {
           const [fx, fy, r] = fans[side][k], x = px + fx * w - w / 2, y = py + fy * w - w / 2;
           html += `<a class="pola" data-id="${esc(it.id)}" data-side="${side}" href="#/item/${encodeURIComponent(it.id)}" aria-label="New: ${esc(it.title)}, ${money(it.price)}"
-            style="left:${x}px;top:${y}px;width:${w}px;--r:${r}deg;--tilt:${r}deg;z-index:${k + 1}">${side === "508" ? '<i class="pola-tape"></i>' : ""}<img src="${esc(it.photos[0])}" alt="" referrerpolicy="no-referrer"><span><b>$${Math.round(+it.price)}</b><small>new</small></span></a>`;
+            style="left:${x}px;top:${y}px;width:${w}px;--r:${r}deg;--tilt:${r}deg;z-index:${k + 1}">${side === "508" ? '<i class="pola-tape"></i>' : ""}<img src="${esc(pic(it.photos[0], "P5"))}" alt="" decoding="async" referrerpolicy="no-referrer"><span><b>$${Math.round(+it.price)}</b><small>new</small></span></a>`;
           pops.push([px - x - w / 2, py - y - w / 2, side === "508" ? 260 : 0, k, r]);
         });
         if (list.length && !mobile) {   // a quiet label over the highest polaroid, clear of the pin
@@ -451,13 +453,13 @@
     const tilt = vintage ? ((hash(i.id) % 5) - 2) * 0.45 : 0;
     const badge = i.status === "hold" ? `<span class="badge hold">On hold</span>` : isNew(i) ? `<span class="badge">New</span>` : "";
     const mark = st.side === "all" ? (i.side === "732" ? `<span class="side-mark t732">732</span>` : `<span class="side-mark t508">508</span>`) : "";
-    const alt = i.photos?.[1] ? `<img class="alt" src="${esc(i.photos[1])}" alt="" loading="lazy" referrerpolicy="no-referrer">` : "";
+    const alt = i.photos?.[1] ? `<img class="alt" src="${esc(pic(i.photos[1], "P6"))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : "";
     const tape = vintage ? `<span class="tape">${money(i.price)}${i.size ? `<small>size ${esc(i.size)}</small>` : ""}</span>` : "";
     const drop = !REDUCE && i.status !== "hold" && isNew(i) && !dropSeen.has(String(i.id))
       ? `<div class="card-tag" aria-hidden="true" style="${tilt ? `transform:rotate(${tilt}deg)` : ""}"><b>just dropped</b><span>dualcoded · ${esc(i.side)}</span></div>` : "";
     return `<article class="card" data-id="${esc(i.id)}" tabindex="0">
       <div class="card-img" style="--tilt:${tilt}deg">${badge}${mark}
-        <img src="${esc(i.photos?.[0] || "")}" alt="${esc(i.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">${alt}${tape}<span class="shine" aria-hidden="true"></span><span class="sold-stamp" aria-hidden="true">SOLD</span></div>${drop}
+        <img src="${esc(pic(i.photos?.[0], "P6"))}" alt="${esc(i.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">${alt}${tape}<span class="shine" aria-hidden="true"></span><span class="sold-stamp" aria-hidden="true">SOLD</span></div>${drop}
       <div class="card-info">
         <p class="card-brand">${esc(i.brand)}</p>
         <h3 class="card-title">${esc(i.title)}</h3>
@@ -621,7 +623,7 @@
     const sold = all.slice(0, SOLD_MAX);
     $("#soldWrap").hidden = !sold.length;
     $("#soldRow").innerHTML = sold.map(i => `<button class="sold-item" data-id="${esc(i.id)}" aria-label="${esc(i.title)}, sold">
-        <img src="${esc(i.photos?.[0] || "")}" alt="" loading="lazy" referrerpolicy="no-referrer"><span>SOLD</span>
+        <img src="${esc(pic(i.photos?.[0], "P5"))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"><span>SOLD</span>
         <p>${esc(i.title)}</p>${money(i.price) ? `<small>Sold for ${money(i.price)}</small>` : ""}</button>`).join("")
       + (all.length > SOLD_MAX || STATS ? `<a class="sold-more" href="${esc(C.DEPOP_SHOP)}" target="_blank" rel="noopener">
         <b>${soldOnline(STATS) || all.length}</b><span>sold online${soldInPerson() ? ` · ${soldInPerson()} in person` : ""}</span><em>See them on Depop ↗</em></a>` : "");
@@ -802,8 +804,8 @@
     if (!i) { closeModal(); return; }
     const s = SIDES[i.side];
     const photos = (i.photos || []).filter(Boolean);
-    $("#galTrack").innerHTML = photos.map((p, n) => `<img src="${esc(p)}" alt="${esc(i.title)}, photo ${n + 1}" referrerpolicy="no-referrer"${n ? ' loading="lazy"' : ""}>`).join("");
-    $("#galThumbs").innerHTML = photos.length > 1 ? photos.map((p, n) => `<button data-n="${n}" class="${n ? "" : "on"}" aria-label="Photo ${n + 1}"><img src="${esc(p)}" alt="" referrerpolicy="no-referrer"></button>`).join("") : "";
+    $("#galTrack").innerHTML = photos.map((p, n) => `<img src="${esc(pic(p, "P7"))}" alt="${esc(i.title)}, photo ${n + 1}" referrerpolicy="no-referrer"${n ? ' loading="lazy"' : ""}>`).join("");
+    $("#galThumbs").innerHTML = photos.length > 1 ? photos.map((p, n) => `<button data-n="${n}" class="${n ? "" : "on"}" aria-label="Photo ${n + 1}"><img src="${esc(pic(p, "P4"))}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join("") : "";
     $("#galTrack").scrollLeft = 0;
     $("#mSide").innerHTML = `${esc(i.brand || "")}${i.brand ? " · " : ""}from <b>${esc(s?.owner || "")}</b>'s side (${esc(i.side)})`;
     $("#mTitle").textContent = i.title || "";
@@ -1014,7 +1016,7 @@
     const shipLines = ship.per.map(p => `<div class="cart-line"><span>${campus ? "Campus delivery" : "Shipping"}${two ? ` from ${esc(p.side)} (${esc(SIDES[p.side]?.owner || "")})` : ""}</span><span>${p.free ? "Free" : money2(p.fee)}</span></div>`).join("");
     body.innerHTML = `${cartNote ? `<p class="m-cardmsg">${esc(cartNote)}</p>` : ""}
       <ul class="cart-list">${items.map(i => `<li>
-        <img src="${esc(i.photos?.[0] || "")}" alt="" referrerpolicy="no-referrer">
+        <img src="${esc(pic(i.photos?.[0], "P4"))}" alt="" referrerpolicy="no-referrer">
         <div><a href="#/item/${encodeURIComponent(i.id)}" data-cartitem>${esc(i.title)}</a><span>${esc(i.size || "")}${i.size ? " · " : ""}${esc(i.side)}</span></div>
         <b>${money(i.price)}</b>
         <button class="cart-rm" data-rm="${esc(i.id)}" aria-label="Remove ${esc(i.title)}">Remove</button></li>`).join("")}</ul>
