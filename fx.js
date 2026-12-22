@@ -1,8 +1,10 @@
 // Side transitions. Each run(swap) covers the screen, calls swap() while covered, then reveals.
-//   732: one of three, picked at random: colorful cross wall, night city (box logo), DÜALCODED tag.
-//   508: a pile of thrifted clothes falls in and stacks up, then the whole pile drops off the bottom.
-//   Those play in full once per visit; after that the same side opens through its pin: a cross (732) or a price tag
-//   (508) grows over the screen, then opens like a door onto the store.
+//   Full scenes, each played once per visit:
+//     732: colorful cross wall, night city (box logo), DÜALCODED tag, in random order.
+//     508: a pile of thrifted clothes falls in and stacks up, then the whole pile drops off the bottom.
+//   Quick ones (under a second), once a side has no full scene left. Random, never the same one twice in a row:
+//     both: pin door, a cross (732) or a price tag (508) grows over the screen, then opens onto the store.
+//     732: box logo slam.   508: clothes toss, tape rip, hanger slide.
 //   neutral: the two racks slam together and part again (back to map / "all").
 (function () {
   const REDUCE = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -403,12 +405,13 @@
     if (r < .52) return `<circle cx="50" cy="50" r="10" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="2.4"/>`;
     return "";
   }
-  function garment() {
+  function garmentSVG(size = "") {
     const kind = KINDS[(Math.random() * KINDS.length) | 0];
     const c = PALETTE[(Math.random() * PALETTE.length) | 0];
     const body = GARMENTS[kind](kind === "jeans" ? ["#3e5878", "#5f7fa6", "#2e3f57", "#7d98ba", "#2b2a28"][(Math.random() * 5) | 0] : c, decor(kind));
-    return svgURI(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g style="filter:drop-shadow(0 2px 1.5px rgba(0,0,0,.45))">${body}</g></svg>`);
+    return `<svg xmlns="http://www.w3.org/2000/svg" ${size} viewBox="0 0 100 100"><g style="filter:drop-shadow(0 2px 1.5px rgba(0,0,0,.45))">${body}</g></svg>`;
   }
+  const garment = () => svgURI(garmentSVG());
 
   async function pile(swap, label) {
     const W = innerWidth, H = innerHeight;
@@ -505,6 +508,136 @@
     root.remove();
   }
 
+  // ================== QUICK ONES ==================
+  // Same contract as the scenes (cover, swap(), 70ms, reveal) in about 0.85s, which leaves room under a second
+  // for the page swap itself. Each one is a few composited elements, or one canvas.
+  const linear = t => t;
+  function board() {
+    const W = innerWidth, H = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
+    const root = layer("fx-board"), cv = document.createElement("canvas"), g = cv.getContext("2d");
+    cv.width = W * dpr; cv.height = H * dpr; root.appendChild(cv);
+    const clear = () => { g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, cv.width, cv.height); g.setTransform(dpr, 0, 0, dpr, 0, 0); };
+    return { W, H, dpr, root, g, clear };
+  }
+
+  // Garments drawn to bitmaps while the browser is idle, so the quick 508 ones never wait on an image
+  const STOCK = [];
+  async function stockUp() {
+    const px = innerWidth < 760 ? 320 : 448;
+    for (let i = 0; i < 12; i++) {
+      const im = new Image();
+      im.src = "data:image/svg+xml," + encodeURIComponent(garmentSVG(`width="${px}" height="${px}"`));
+      await im.decode();
+      const cv = document.createElement("canvas"); cv.width = cv.height = px;
+      cv.getContext("2d").drawImage(im, 0, 0, px, px);
+      STOCK.push(cv);
+    }
+  }
+  if (!REDUCE) (window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => stockUp().catch(() => {}));
+  const stocked = () => STOCK.length > 5;
+  const anyGarment = () => STOCK[(Math.random() * STOCK.length) | 0];
+
+  // 732 · the red box logo slams down, bursts to the edges, then snaps back to a bar that shoots off sideways
+  async function boxSlam(swap) {
+    const root = layer("fx-slam");
+    root.innerHTML = `<div class="qs-red"><div class="fb-box"><span>dualcoded</span></div></div>`;
+    const red = root.firstChild, box = red.firstChild;
+    const x = (innerWidth - box.offsetWidth) / 2, y = (innerHeight - box.offsetHeight) / 2;
+    const small = `inset(${y}px ${x}px ${y}px ${x}px)`, full = "inset(0px 0px 0px 0px)", bar = `inset(${y}px 0px ${y}px 0px)`;
+    await done(red.animate([
+      { clipPath: small, transform: "scale(2.3) rotate(-5deg)", opacity: 0 },
+      { clipPath: small, transform: "scale(2.1) rotate(-4.5deg)", opacity: 1, offset: .1, easing: "cubic-bezier(.5,0,.9,.5)" },
+      { clipPath: small, transform: "scale(.93) rotate(0deg)", opacity: 1, offset: .42 },
+      { clipPath: small, transform: "scale(1) rotate(0deg)", opacity: 1, offset: .6, easing: "cubic-bezier(.6,0,.3,1)" },
+      { clipPath: full, transform: "scale(1) rotate(0deg)", opacity: 1 }], { duration: 400, fill: "both" }));
+    swap(); await sleep(70);
+    await done(red.animate([
+      { clipPath: full, transform: "translateX(0)", easing: "cubic-bezier(.3,.8,.3,1)" },
+      { clipPath: bar, transform: "translateX(0)", offset: .52, easing: "cubic-bezier(.7,0,.9,.5)" },
+      { clipPath: bar, transform: "translateX(102%)" }], { duration: 420, fill: "both" }));
+    root.remove();
+  }
+
+  // 508 · an armful of clothes gets thrown across the screen and keeps going
+  async function clothesToss(swap) {
+    const { W, H, root, g, clear } = board();
+    const s = Math.max(W, H) * (W < 760 ? .3 : .24), D = W + s * 1.6, pieces = [];
+    for (let y = 0; y < H + s * .4; y += s * .46) for (let x = -s * .1; x < W + s * .35; x += s * .5) {
+      const edge = x < s * .5 || x > W - s * .5;     // the outer columns stay with the backing and hide its edge
+      pieces.push({ im: anyGarment(), x: x + rnd(-.1, .1) * s, y: y + rnd(-.1, .1) * s, sz: s * rnd(.95, 1.25), rot: rnd(-.7, .7),
+        k: edge ? 1 : rnd(.94, 1.3), lift: rnd(-.8, .8) * H * (edge ? .25 : 1), spin: rnd(-3, 3) });
+    }
+    pieces.sort(() => Math.random() - .5);
+    const draw = q => {                               // q: -1 off left, 0 covering, 1 off right
+      clear();
+      g.fillStyle = "#2a2119"; g.fillRect(q * D, 0, W, H);
+      pieces.forEach(p => {
+        g.save(); g.translate(p.x + q * D * p.k, p.y + q * q * p.lift); g.rotate(p.rot + q * p.spin);
+        g.drawImage(p.im, -p.sz / 2, -p.sz / 2, p.sz, p.sz); g.restore();
+      });
+    };
+    await play(400, t => draw(t - 1), t => 1 - Math.pow(1 - t, 2.2));
+    swap(); await sleep(70);
+    await play(390, draw, t => Math.pow(t, 2.1));
+    root.remove();
+  }
+
+  // 508 · two sheets of kraft paper shut, a strip of tape is slapped over the seam, then it all rips apart
+  async function tapeRip(swap) {
+    const root = layer("fx-rip");
+    const pts = Array.from({ length: 27 }, (_, i) => [i / 26 * 100, 50 + rnd(-1.5, 1.5) + (i % 2 ? .7 : -.7)]);
+    const line = (dy, rev) => (rev ? [...pts].reverse() : pts).map(([x, y]) => `${x.toFixed(2)}% ${(y + dy).toFixed(2)}%`).join(",");
+    const strip = `<div class="rp-tape"><b>508</b><span>Vintage / Y2K</span><b>508</b></div>`;
+    // the top sheet has a pale torn-fiber lip that tucks under the bottom one, so no gap shows at the seam
+    root.innerHTML = `<div class="rp" style="clip-path:polygon(0 0,100% 0,${line(.9, true)})"><div class="rp-lip"></div><div class="rp-sheet" style="clip-path:polygon(0 0,100% 0,${line(0, true)})">${strip}</div></div>
+      <div class="rp" style="clip-path:polygon(${line(0)},100% 100%,0 100%)"><div class="rp-sheet">${strip}</div></div>`;
+    const [top, bot] = root.children, IN = "cubic-bezier(.5,0,.4,1)";
+    top.animate([{ transform: "translateY(-54%)" }, { transform: "translateY(0)" }], { duration: 230, easing: IN, fill: "both" });
+    bot.animate([{ transform: "translateY(54%)" }, { transform: "translateY(0)" }], { duration: 230, easing: IN, fill: "both" });
+    await Promise.all([...root.querySelectorAll(".rp-tape")].map(el => done(el.animate(
+      [{ clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)" }], { duration: 180, delay: 190, easing: "cubic-bezier(.3,.7,.3,1)", fill: "both" }))));
+    await sleep(30);
+    swap(); await sleep(70);
+    // the tear opens from the right, then both sheets let go
+    const rip = (el, d) => done(el.animate([
+      { transform: "translateY(0) rotate(0deg)", easing: "cubic-bezier(.3,.6,.5,1)" },
+      { transform: `translateY(${d * 2}%) rotate(${d * 3}deg)`, offset: .36, easing: "cubic-bezier(.6,0,.8,.5)" },
+      { transform: `translateY(${d * 85}%) rotate(${d * 9}deg)` }], { duration: 400, fill: "both" }));
+    top.style.transformOrigin = bot.style.transformOrigin = "0% 50%";
+    await Promise.all([rip(top, -1), rip(bot, 1)]);
+    root.remove();
+  }
+
+  // 508 · full rails of clothes run in from both sides, swing on their hangers, and run on out
+  async function hangerSlide(swap) {
+    const { W, H, root, g, clear } = board();
+    const n = W < 760 ? 3 : 2, rh = H / n, s = rh * .88, D = W + s * .9;
+    const rows = Array.from({ length: n }, (_, r) => {
+      const list = [];
+      for (let x = s * .1; x < W + s * .3; x += s * .56) list.push({ im: anyGarment(), x: x + rnd(-.05, .05) * s, a: rnd(.22, .42), k: rnd(1, 1.12) });
+      return { y: r * rh, dir: r % 2 ? -1 : 1, list, bg: r % 2 ? "#d8c9a3" : "#e9dfbf" };
+    });
+    const draw = (q, swing) => {                      // q: 1 off to its own side, 0 covering, -1 off the other
+      clear();
+      rows.forEach(({ y, dir, list, bg }) => {
+        const off = q * dir * D, rail = y + rh * .06;
+        g.fillStyle = bg; g.fillRect(off, Math.floor(y), W, Math.ceil(rh) + 1);
+        g.fillStyle = "#1d1914"; g.fillRect(off, rail - 3, W, 6);
+        list.forEach(p => {
+          g.save(); g.translate(p.x + off * p.k, rail); g.rotate(swing * dir * p.a);
+          g.strokeStyle = "#1d1914"; g.lineWidth = Math.max(2, s * .011); g.lineCap = g.lineJoin = "round";
+          g.beginPath(); g.arc(0, 0, s * .025, Math.PI, Math.PI * 2.5); g.lineTo(0, s * .06);
+          g.moveTo(-s * .24, s * .15); g.lineTo(0, s * .06); g.lineTo(s * .24, s * .15); g.stroke();
+          g.drawImage(p.im, -s / 2, s * .05, s, s); g.restore();
+        });
+      });
+    };
+    await play(400, t => { const e = 1 - Math.pow(1 - t, 2.4); draw(1 - e, Math.cos(t * Math.PI * 1.5) * (1 - t * .35)); }, linear);
+    swap(); await sleep(70);
+    await play(390, t => draw(-Math.pow(t, 2.1), Math.sin(t * Math.PI * .8)), linear);
+    root.remove();
+  }
+
   // ================== BOTH RACKS (back to map / "all") ==================
   // Harrison's black half and Bao's paper half slam together on a slanted seam, then part again.
   async function racks(swap) {
@@ -538,33 +671,48 @@
   }
   const whenRevealed = () => holding() ? new Promise(r => waiters.push(r)) : Promise.resolve();
 
-  // the full scene is a greeting: once per side per visit (this browser tab), then the quick door
-  const FULL_KEY = "dc_fx_full";
-  let played = [];
-  try { played = JSON.parse(sessionStorage.getItem(FULL_KEY) || "[]"); } catch (e) {}
-  const isRepeat = kind => played.includes(kind);
-  function markPlayed(kind) { played.push(kind); try { sessionStorage.setItem(FULL_KEY, JSON.stringify(played)); } catch (e) {} }
+  // Full scenes are a greeting: each plays once per visit (this browser tab), then the side's quick ones take over.
+  const pinDoor = (swap, label, side, fromMap) => door(swap, side, fromMap);
+  const FULL = { "732": { cluster, nightcity, tag }, "508": { pile } };
+  const QUICK = { "732": { door: pinDoor, boxSlam }, "508": { door: pinDoor, clothesToss, tapeRip, hangerSlide } };
+  const NEEDS_STOCK = ["clothesToss", "hangerSlide"];
+
+  const FULL_KEY = "dc_fx_full", LAST_KEY = "dc_fx_last";
+  let played = [], last = "";
+  try { played = JSON.parse(sessionStorage.getItem(FULL_KEY) || "[]"); last = sessionStorage.getItem(LAST_KEY) || ""; } catch (e) {}
+  const remember = (key, v) => { try { sessionStorage.setItem(key, v); } catch (e) {} };
+  const pick = list => list[(Math.random() * list.length) | 0];
+  const fullLeft = side => Object.keys(FULL[side] || {}).filter(n => !played.includes(n));
+  const isRepeat = side => !!FULL[side] && !fullLeft(side).length;   // true once this side is on its quick ones
+  function next(side) {
+    const left = fullLeft(side);
+    if (left.length) {
+      const name = pick(left);
+      played.push(name); remember(FULL_KEY, JSON.stringify(played));
+      return FULL[side][name];
+    }
+    const name = pick(Object.keys(QUICK[side]).filter(n => n !== last && (stocked() || !NEEDS_STOCK.includes(n))));
+    last = name; remember(LAST_KEY, name);
+    return QUICK[side][name];
+  }
 
   let running = false;
   async function run(kind, swap, label, fromMap) {
-    if (REDUCE) { swap(); return; }
-    if (running) { swap(); return; }
+    if (REDUCE || running) { swap(); return; }
+    await perform(FULL[kind] ? next(kind) : racks, swap, label, kind, fromMap);
+  }
+  async function perform(fx, swap, ...args) {
     running = true;
-    // 732 picks one of its transitions at random each time
-    const pool = [cluster, nightcity, tag];
-    const fx732 = pool[(Math.random() * pool.length) | 0];
     document.body.classList.add("fx-hold");
     // every transition starts its reveal right after swap() (+60-90ms), so release with it
     const swapAndRelease = () => { swap(); setTimeout(release, 70); };
-    const repeat = isRepeat(kind);
-    if (DOOR[kind] && !repeat) markPlayed(kind);
-    try {
-      if (DOOR[kind] && repeat) await door(swapAndRelease, kind, fromMap);
-      else await (kind === "732" ? fx732 : kind === "508" ? pile : racks)(swapAndRelease, label);
-    }
+    try { await fx(swapAndRelease, ...args); }
     catch (e) { console.error(e); document.querySelectorAll(".fx").forEach(n => n.remove()); swap(); }   // clear the cover first: never leave a stuck screen
     finally { running = false; release(); }
   }
+  // plays one transition by name, for the local test page
+  const _play = (side, name, swap, fromMap) => REDUCE || running ? swap()
+    : perform((FULL[side] || {})[name] || (QUICK[side] || {})[name] || racks, swap, "", side, fromMap);
 
-  window.DCFX = { run, isRepeat, whenRevealed, _nightcity: nightcity, _tag: tag, cemURI: n => CEM_URI[n] || CEM_URI.white, CEM, CEM_NAMES, CROSS_RATIO };
+  window.DCFX = { run, isRepeat, whenRevealed, _play, _nightcity: nightcity, _tag: tag, cemURI: n => CEM_URI[n] || CEM_URI.white, CEM, CEM_NAMES, CROSS_RATIO };
 })();
