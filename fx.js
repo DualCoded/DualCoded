@@ -1,7 +1,9 @@
 // Side transitions. Each run(swap) covers the screen, calls swap() while covered, then reveals.
 //   732: one of three, picked at random: colorful cross wall, night city (box logo), DÜALCODED tag.
 //   508: a pile of thrifted clothes falls in and stacks up, then the whole pile drops off the bottom.
-//   neutral: plain black wipe (back to map / "all").
+//   Those play in full once per visit; after that the same side opens through its pin: a cross (732) or a price tag
+//   (508) grows over the screen, then opens like a door onto the store.
+//   neutral: the two racks slam together and part again (back to map / "all").
 (function () {
   const REDUCE = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -96,7 +98,7 @@
         paint(a, color); paint(b, CEM_NAMES[(CEM_NAMES.indexOf(color) + 1) % CEM_NAMES.length]);
         b.style.opacity = 0;
         wrap.append(a, b);
-        items.push({ im: wrap, next: b, d, delay: d * 62, rot: rnd(-5, 5) });
+        items.push({ im: wrap, next: b, d, delay: d * 40, rot: rnd(-5, 5) });
         frag.appendChild(wrap);
       }
     }
@@ -123,12 +125,12 @@
                     { transform: "translate(-50%,-50%) scaleX(1)", opacity: 1 }],
       { duration: 500, easing: "cubic-bezier(.2,.9,.25,1)", fill: "both" });
     items.forEach(it => {
-      const delay = 120 + it.d * 32;
+      const delay = 80 + it.d * 24;
       it.next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, delay, easing: OUT, fill: "both" });
       it.im.animate([{ transform: `scale(1) rotate(${it.rot}deg)` }, { transform: `scale(1.08) rotate(${it.rot}deg)`, offset: .35 }, { transform: `scale(1) rotate(${it.rot}deg)` }],
         { duration: 300, delay, easing: OUT, composite: "replace" });
     });
-    await sleep(980);
+    await sleep(720);
     swap();
     await sleep(80);
     // 3) out: banner lifts off, crosses fall away center-first so the store opens from the middle
@@ -137,7 +139,7 @@
     const outs = items.map(it => it.im.animate([
       { transform: `scale(1) rotate(${it.rot}deg)`, opacity: 1 },
       { transform: `scale(.7) rotate(${it.rot + 24}deg)`, opacity: 0 }],
-      { duration: 360, delay: 90 + it.d * 40, easing: OUT, fill: "forwards" }));
+      { duration: 360, delay: 40 + it.d * 28, easing: OUT, fill: "forwards" }));
     back.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, delay: 150, easing: OUT, fill: "forwards" });
     await Promise.all(outs.map(done));
     root.remove();
@@ -211,11 +213,11 @@
     const k = Math.max(W / box.offsetWidth, H / box.offsetHeight) * 1.25;
 
     // 1) up from black: slow drone drift down and in over the skyline, haze sliding across
-    root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: "ease-out", fill: "both" });
+    root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280, easing: "ease-out", fill: "both" });
     const drift = scene.animate([{ transform: "translate3d(1.5%,-2%,0) scale(1.14)" }, { transform: "translate3d(0,0,0) scale(1.04)" }],
       { duration: 2300, easing: "cubic-bezier(.25,.6,.35,1)", fill: "both" });
     haze.animate([{ transform: "translate3d(-4%,0,0)" }, { transform: "translate3d(-22%,0,0)" }], { duration: 3000, easing: "linear", fill: "both" });
-    await sleep(620);
+    await sleep(380);
     // 2) the box slams in with a red light spill on the city, then the word wipes across it
     box.animate([{ transform: "translate(-50%,-50%) scale(1.9)", opacity: 0 },
                  { transform: "translate(-50%,-50%) scale(.94)", opacity: 1, offset: .6 },
@@ -225,14 +227,14 @@
     glow.animate([{ opacity: 0 }, { opacity: 1, offset: .35 }, { opacity: .75 }], { duration: 900, easing: "ease-out", fill: "both" });
     box.firstChild.animate([{ clipPath: "inset(-20% 105% -20% -10%)" }, { clipPath: "inset(-20% -15% -20% -10%)" }],
       { duration: 380, delay: 160, easing: "cubic-bezier(.6,0,.2,1)", fill: "both" });
-    await sleep(1260);
+    await sleep(860);
     // 3) the dive: the city rushes toward the camera while the box grows past the screen edges
     drift.pause();
     scene.animate([{ transform: "translate3d(0,0,0) scale(1.04)" }, { transform: "translate3d(0,0,0) scale(1.5)" }],
-      { duration: 620, easing: "cubic-bezier(.6,0,.9,.4)", fill: "both" });
+      { duration: 500, easing: "cubic-bezier(.6,0,.9,.4)", fill: "both" });
     box.firstChild.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "both" });
     await done(box.animate([{ transform: "translate(-50%,-50%) scale(1)" }, { transform: `translate(-50%,-50%) scale(${k})` }],
-      { duration: 620, easing: "cubic-bezier(.65,0,.85,.35)", fill: "both" }));
+      { duration: 500, easing: "cubic-bezier(.65,0,.85,.35)", fill: "both" }));
     // screen is solid red: swap in the store underneath and drop everything but the red panel
     red.style.opacity = 1;
     [scene, haze, glow, box, $(".nc-grade")].forEach(el => el.remove());
@@ -241,7 +243,7 @@
     await sleep(90);
     // 4) the red lifts off the top, its lower edge darkening like a shutter
     await done(red.animate([{ transform: "translate3d(0,0,0)" }, { transform: "translate3d(0,-104%,0)" }],
-      { duration: 640, easing: "cubic-bezier(.7,0,.2,1)", fill: "both" }));
+      { duration: 520, easing: "cubic-bezier(.7,0,.2,1)", fill: "both" }));
     root.remove();
   }
 
@@ -334,7 +336,7 @@
     // 2) write it: strokes overlap a little, timed by length so the "pen" moves at a steady pace
     let t = 0;
     const writes = strokes.map((s, i) => {
-      const dur = Math.max(70, lens[i] / 1.9), start = t;
+      const dur = Math.max(55, lens[i] / 2.7), start = t;
       t += dur * .62;
       const a = s.el.animate([{ strokeDashoffset: lens[i] }, { strokeDashoffset: 0 }],
         { duration: dur, delay: start, easing: "cubic-bezier(.45,.05,.35,1)", fill: "both" });
@@ -360,7 +362,7 @@
     sub.animate([{ opacity: 0, transform: "translate(-50%, 8px)" }, { opacity: .7, transform: "translate(-50%, 0)" }],
       { duration: 380, delay: end, easing: "cubic-bezier(.16,1,.3,1)", fill: "both" });
     await Promise.all(writes.map(done));
-    await sleep(end - t + 110 + 300 + 260);
+    await sleep(end - t + 110 + 300 + 120);
 
     // 4) hand-off: the tag punches toward the camera while the black lifts away to the store
     swap();
@@ -434,7 +436,7 @@
     root.appendChild(tag);
 
     floor.animate([{ transform: "translateY(100%)" }, { transform: "translateY(0)" }],
-      { duration: 380 + rows * 150, delay: 120, easing: "cubic-bezier(.3,0,.3,1)", fill: "both" });
+      { duration: 320 + rows * 95, delay: 60, easing: "cubic-bezier(.3,0,.3,1)", fill: "both" });
     // 1) fall in, bottom rows first; each piece lands, squashes a little, settles
     const ins = pieces.map(p => {
       const startY = -(p.el.offsetTop + s * 1.4) - rnd(0, H * .25);
@@ -444,14 +446,14 @@
         { transform: `translateY(6px) rotate(${p.rot}deg) scaleY(.92)`, offset: .78, easing: "ease-out" },
         { transform: `translateY(-4px) rotate(${p.rot}deg) scaleY(1.02)`, offset: .9 },
         { transform: `translateY(0) rotate(${p.rot}deg)` }],
-        { duration: rnd(560, 760), delay: p.r * 135 + rnd(0, 170), easing: "cubic-bezier(.55,0,.85,.4)", fill: "both" });
+        { duration: rnd(500, 660), delay: p.r * 80 + rnd(0, 140), easing: "cubic-bezier(.55,0,.85,.4)", fill: "both" });
     });
     await Promise.all(ins.map(done));
     tag.animate([{ transform: "translate(-50%,-50%) rotate(-14deg) scale(1.6)", opacity: 0 },
                  { transform: "translate(-50%,-50%) rotate(-5deg) scale(.96)", opacity: 1, offset: .7 },
                  { transform: "translate(-50%,-50%) rotate(-6deg) scale(1)", opacity: 1 }],
       { duration: 380, easing: "cubic-bezier(.2,.9,.3,1)", fill: "both" });
-    await sleep(520);
+    await sleep(400);
     swap();
     await sleep(80);
     // 2) the pile gives way: top rows tumble first, everything drops off the bottom
@@ -460,22 +462,67 @@
     const outs = pieces.map(p => p.el.animate([
       { transform: `translateY(0) rotate(${p.rot}deg)` },
       { transform: `translateY(${p.drop + rnd(0, 200)}px) rotate(${p.rot + rnd(-120, 120)}deg)` }],
-      { duration: rnd(620, 820), delay: (rows - p.r) * 55 + rnd(0, 120), easing: "cubic-bezier(.6,0,.9,.6)", fill: "forwards" }));
+      { duration: rnd(540, 700), delay: (rows - p.r) * 35 + rnd(0, 90), easing: "cubic-bezier(.6,0,.9,.6)", fill: "forwards" }));
     floor.animate([{ transform: "translateY(0)" }, { transform: "translateY(100%)" }],
       { duration: 600, delay: 260, easing: "cubic-bezier(.6,0,.9,.6)", fill: "forwards" });
     await Promise.all(outs.map(done));
     root.remove();
   }
 
-  // ================== NEUTRAL ==================
-  async function wipe(swap, label) {
-    const root = layer("fx-wipe");
-    root.innerHTML = `<span>${label || ""}</span>`;
-    const a = root.animate([{ clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 0 0)" }], { duration: 520, easing: "cubic-bezier(.7,0,.2,1)", fill: "both" });
-    root.firstChild.animate([{ opacity: 0, transform: "translateY(24px)" }, { opacity: 1, transform: "none" }], { duration: 500, delay: 220, easing: "cubic-bezier(.16,1,.3,1)", fill: "both" });
-    await done(a); await sleep(260);
-    swap(); await sleep(60);
-    await done(root.animate([{ clipPath: "inset(0 0 0 0)" }, { clipPath: "inset(100% 0 0 0)" }], { duration: 560, easing: "cubic-bezier(.7,0,.2,1)", fill: "both" }));
+  // ================== PIN DOOR (every visit to a side after the first) ==================
+  // Drawn on one canvas, so the edge stays sharp at any size. The shape grows over the old page, the page is swapped,
+  // then the same shape opens as a hole onto the new one. Scale moves exponentially, which reads as a steady zoom.
+  const DOOR = {
+    "732": { fill: "#0a0a0a", edge: "#f2f2f2", r: 7.5, rot: .5, path() {
+      const p = new Path2D(), c = new Path2D(); c.arc(0, 0, 8.2, 0, 7); p.addPath(c);
+      ARMS.forEach(([L, deg]) => p.addPath(new Path2D(arm(L)), new DOMMatrix().rotate(deg)));
+      return p; } },
+    "508": { fill: "#e9dfbf", edge: "#1d1914", r: 21, rot: -.35, path: () => new Path2D("M0,-44 L24,-22 L24,40 L-24,40 L-24,-22 Z") },
+  };
+  async function door(swap, side, fromMap) {
+    const D = DOOR[side], path = D.path(), W = innerWidth, H = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
+    const root = layer("fx-door"), cv = document.createElement("canvas"), g = cv.getContext("2d");
+    cv.width = W * dpr; cv.height = H * dpr; root.appendChild(cv);
+    const s1 = Math.hypot(W, H) / 2 / D.r * 1.06, s0 = fromMap && side === "732" ? 2.45 : .5;   // from the map it grows out of the zoomed pin
+    const draw = (s, rot, hole, fill = D.fill) => {
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, cv.width, cv.height);
+      if (hole) { g.fillStyle = D.fill; g.fillRect(0, 0, cv.width, cv.height); }
+      g.setTransform(dpr * s, 0, 0, dpr * s, cv.width / 2, cv.height / 2); g.rotate(rot);
+      // outline first (at least 2px, a little heavier as it nears the camera), then the shape itself on top or cut out
+      g.lineJoin = "round"; g.strokeStyle = D.edge; g.lineWidth = 2 * Math.min(1.6, Math.max(2 / s, .9)); g.stroke(path);
+      if (hole) g.globalCompositeOperation = "destination-out";
+      g.fillStyle = fill; g.fill(path);
+    };
+    const ex = t => s0 * Math.pow(s1 / s0, t);
+    await play(360, t => {
+      const v = Math.round(242 - 232 * Math.min(1, t * 2.2));   // from the map the white cross pin darkens as it grows
+      draw(ex(t), D.rot * (fromMap ? t : t - 1), false, fromMap && side === "732" ? `rgb(${v},${v},${v})` : D.fill);
+    }, t => t * t * (1.6 - .6 * t));
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = D.fill; g.fillRect(0, 0, cv.width, cv.height);
+    swap(); await sleep(70);
+    const h0 = .5, hx = t => h0 * Math.pow(s1 / h0, t);
+    await play(480, t => draw(hx(t), D.rot * (1 - t), true), t => t * (1.7 - .7 * t));
+    root.remove();
+  }
+
+  // ================== BOTH RACKS (back to map / "all") ==================
+  // Harrison's black half and Bao's paper half slam together on a slanted seam, then part again.
+  async function racks(swap) {
+    const root = layer("fx-racks");
+    root.innerHTML = `<div class="rk rk-l"><b>732</b></div><div class="rk rk-r"><b>508</b></div><i class="rk-x">×</i>`;
+    const [l, r, x] = root.children, IN = "cubic-bezier(.6,0,.85,.3)", OUT = "cubic-bezier(.7,0,.2,1)";
+    const slide = (el, d, from, to, dur, easing) => el.animate([{ transform: `translateX(${from * d}%)` }, { transform: `translateX(${to * d}%)` }], { duration: dur, easing, fill: "both" });
+    slide(r, 1, 102, 0, 320, IN);
+    await done(slide(l, -1, 102, 0, 320, IN));
+    // impact: a short knock, and the × lands on the seam
+    root.animate([{ translate: "0 0" }, { translate: "-5px 1px" }, { translate: "4px -1px" }, { translate: "0 0" }], { duration: 170, easing: "ease-out" });
+    x.animate([{ transform: "translate(-50%,-50%) rotate(-90deg) scale(2)", opacity: 0 }, { transform: "translate(-50%,-50%) rotate(6deg) scale(.92)", opacity: 1, offset: .65 }, { transform: "translate(-50%,-50%)", opacity: 1 }],
+      { duration: 260, easing: "cubic-bezier(.2,.8,.25,1)", fill: "both" });
+    await sleep(330);
+    swap(); await sleep(70);
+    x.animate([{ transform: "translate(-50%,-50%)", opacity: 1 }, { transform: "translate(-50%,-50%) rotate(90deg) scale(.4)", opacity: 0 }], { duration: 180, easing: "ease-in", fill: "forwards" });
+    slide(r, 1, 0, 102, 520, OUT);
+    await done(slide(l, -1, 0, 102, 520, OUT));
     root.remove();
   }
 
@@ -491,8 +538,15 @@
   }
   const whenRevealed = () => holding() ? new Promise(r => waiters.push(r)) : Promise.resolve();
 
+  // the full scene is a greeting: once per side per visit (this browser tab), then the quick door
+  const FULL_KEY = "dc_fx_full";
+  let played = [];
+  try { played = JSON.parse(sessionStorage.getItem(FULL_KEY) || "[]"); } catch (e) {}
+  const isRepeat = kind => played.includes(kind);
+  function markPlayed(kind) { played.push(kind); try { sessionStorage.setItem(FULL_KEY, JSON.stringify(played)); } catch (e) {} }
+
   let running = false;
-  async function run(kind, swap, label) {
+  async function run(kind, swap, label, fromMap) {
     if (REDUCE) { swap(); return; }
     if (running) { swap(); return; }
     running = true;
@@ -502,10 +556,15 @@
     document.body.classList.add("fx-hold");
     // every transition starts its reveal right after swap() (+60-90ms), so release with it
     const swapAndRelease = () => { swap(); setTimeout(release, 70); };
-    try { await (kind === "732" ? fx732 : kind === "508" ? pile : wipe)(swapAndRelease, label); }
+    const repeat = isRepeat(kind);
+    if (DOOR[kind] && !repeat) markPlayed(kind);
+    try {
+      if (DOOR[kind] && repeat) await door(swapAndRelease, kind, fromMap);
+      else await (kind === "732" ? fx732 : kind === "508" ? pile : racks)(swapAndRelease, label);
+    }
     catch (e) { console.error(e); swap(); document.querySelectorAll(".fx").forEach(n => n.remove()); }
     finally { running = false; release(); }
   }
 
-  window.DCFX = { run, whenRevealed, _nightcity: nightcity, _tag: tag, cemURI: n => CEM_URI[n] || CEM_URI.white, CEM, CEM_NAMES, CROSS_RATIO };
+  window.DCFX = { run, isRepeat, whenRevealed, _nightcity: nightcity, _tag: tag, cemURI: n => CEM_URI[n] || CEM_URI.white, CEM, CEM_NAMES, CROSS_RATIO };
 })();

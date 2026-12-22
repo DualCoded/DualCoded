@@ -209,7 +209,7 @@
       [gMarkers.selectAll(".lbl"), gMarkers.selectAll(".rings"), gCities, gRoute, gNames].forEach(s => s.transition().duration(280).style("opacity", 0));
       gStates.selectAll("path").classed("hot-508", d => side === "508" && d.id === "25").classed("hot-732", d => side === "732" && d.id === "34");
       if (REDUCE) return;
-      await world.transition().duration(1000).ease(d3.easeCubicInOut)
+      await world.transition().duration(720).ease(d3.easeCubicInOut)
         .attr("transform", `translate(${W / 2},${H / 2}) scale(7) translate(${-x},${-y})`).end().catch(() => {});
     }
 
@@ -219,7 +219,7 @@
       if (SIDES[fromSide] && !REDUCE) {
         const [x, y] = proj([SIDES[fromSide].lon, SIDES[fromSide].lat]);
         world.interrupt().attr("transform", `translate(${W / 2},${H / 2}) scale(7) translate(${-x},${-y})`);
-        await world.transition().duration(1000).ease(d3.easeCubicInOut).attr("transform", "translate(0,0) scale(1)").end().catch(() => {});
+        await world.transition().duration(800).ease(d3.easeCubicOut).attr("transform", "translate(0,0) scale(1)").end().catch(() => {});
       } else world.interrupt().attr("transform", "translate(0,0) scale(1)");
       [gMarkers.selectAll(".lbl"), gMarkers.selectAll(".rings"), gCities, gRoute, gNames].forEach(s => s.transition().duration(400).style("opacity", 1));
       justIn(100);
@@ -244,8 +244,9 @@
     if (busy) return; busy = true;
     try {
       $("#landing").classList.add("leaving");
-      if (side !== "all") await map.zoomIn(side);
-      await DCFX.run(side, () => { history.pushState(null, "", "#/" + side); showStore(side); }, fxLabel(side));
+      // the transition starts while the camera is still pushing in, so the map never stops and waits
+      if (side !== "all") { const z = map.zoomIn(side); await (REDUCE ? z : new Promise(r => setTimeout(r, DCFX.isRepeat(side) ? 660 : 520))); }
+      await DCFX.run(side, () => { history.pushState(null, "", "#/" + side); showStore(side); }, fxLabel(side), true);
     } finally { busy = false; }
   }
 
@@ -315,10 +316,10 @@
     if (side === "508") return `<div class="hero-508">
         <span class="hero-tape">508</span>
         <p class="hero-who"><b>${esc(SIDES["508"].owner)}</b> · ${esc(SIDES["508"].place)} · 508</p>
-        <div class="ht"><h1 class="hero-title">Vintage / Y2K</h1></div>${check}${chipsHTML(side)}</div>`;
+        <div class="ht"><h1 class="hero-title"><span class="hw">Vintage /</span> <span class="hw">Y2K</span></h1></div>${check}${chipsHTML(side)}</div>`;
     return `<div class="hero-all">
         <p class="hero-who">Both racks · <b>${esc(SIDES["732"].owner)}</b> (732) and <b>${esc(SIDES["508"].owner)}</b> (508)</p>
-        <div class="ht"><h1 class="hero-title">732 <span>×</span> 508</h1></div>${check}${chipsHTML(side)}</div>`;
+        <div class="ht"><h1 class="hero-title"><b class="hl">732</b> <span>×</span> <b class="hr">508</b></h1></div>${check}${chipsHTML(side)}</div>`;
   }
   $("#hero").addEventListener("click", e => {
     const b = e.target.closest(".brand"); if (!b) return;
@@ -413,7 +414,7 @@
     let n = 0;
     entries.forEach(en => {
       if (!en.isIntersecting) return;
-      const d = n++ * 70;
+      const d = Math.min(n++, 7) * 45;
       en.target.style.transitionDelay = d + "ms";
       en.target.classList.add("seen"); io.unobserve(en.target);
       if (en.target.querySelector(".card-tag")) DCFX.whenRevealed().then(() => playDrop(en.target, d));   // flip plays where it can be seen
@@ -1039,16 +1040,24 @@
     pruneCart();
     renderCart();
     const c = $("#cart");
-    c.hidden = false;
+    c.hidden = false; c.style.pointerEvents = "";
+    c.querySelectorAll(".cart-back, .cart-panel").forEach(el => el.getAnimations().forEach(x => x.cancel()));   // reopened mid-close
     c.querySelectorAll(".cart-back, .cart-panel").forEach(el => { el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; });
     if (!modalOpen) lockScroll(true);
     cartOpen = true;
     $("#cartClose").focus();
   }
-  function closeCart() {
+  function closeCart(instant) {
     if (!cartOpen) return;
     cartOpen = false;
-    $("#cart").hidden = true;
+    const c = $("#cart");
+    if (instant || REDUCE) c.hidden = true;
+    else {   // leaves the way it came in, a little quicker
+      c.style.pointerEvents = "none";
+      c.querySelector(".cart-back").animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: "ease-out", fill: "forwards" });
+      const out = c.querySelector(".cart-panel").animate([{ transform: "none" }, { transform: "translateX(100%)" }], { duration: 260, easing: "cubic-bezier(.5,0,.8,.4)", fill: "forwards" });
+      out.finished.then(() => { if (!cartOpen) c.hidden = true; }).catch(() => {});
+    }
     if (!modalOpen) lockScroll(false);
     $("#headCart").focus();
   }
@@ -1058,7 +1067,16 @@
     const dv = e.target.closest("[data-deliv]");
     if (dv) { setDelivery(dv.dataset.deliv); return; }
     const rm = e.target.closest("[data-rm]");
-    if (rm) { removeFromCart(rm.dataset.rm); return; }
+    if (rm) {   // the row slides off and the ones below close up
+      const li = rm.closest("li"), id = rm.dataset.rm;
+      if (REDUCE || !li) { removeFromCart(id); return; }
+      if (li.dataset.going) return;
+      li.dataset.going = "1"; li.style.overflow = "hidden";
+      const h = li.offsetHeight;
+      li.animate([{ height: h + "px", opacity: 1, transform: "none" }, { height: h + "px", opacity: 0, transform: "translateX(28px)", offset: .5 }, { height: "0px", marginBottom: "-14px", opacity: 0, transform: "translateX(28px)" }],
+        { duration: 300, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" }).finished.catch(() => {}).then(() => removeFromCart(id));
+      return;
+    }
     if (e.target.closest("[data-cartitem]")) { closeCart(); return; }   // the link opens the piece
     const go = e.target.closest("#cartGo");
     if (!go || go.disabled) return;
@@ -1075,7 +1093,7 @@
       go.insertAdjacentHTML("afterend", `<p class="m-cardmsg">${esc(failMsg(err))}</p>`);
     }
   });
-  addEventListener("keydown", e => { if (e.key === "Escape" && cartOpen) { e.stopImmediatePropagation(); closeCart(); } }, true);
+  addEventListener("keydown", e => { if (e.key === "Escape" && cartOpen) { e.stopImmediatePropagation(); closeCart(true); } }, true);
   // ---- Add to cart: the photo flies into the Cart button; free-shipping meter per side ----
   // A square crop of the photo on screen lifts, arcs up into the Cart badge (X and Y on different curves = an arc),
   // shrinks and drops in; the badge bumps and its number rolls over. Above the popup's backdrop a lit copy of the
