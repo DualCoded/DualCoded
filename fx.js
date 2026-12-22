@@ -562,7 +562,7 @@
       if (DOOR[kind] && repeat) await door(swapAndRelease, kind, fromMap);
       else await (kind === "732" ? fx732 : kind === "508" ? pile : racks)(swapAndRelease, label);
     }
-    catch (e) { console.error(e); swap(); document.querySelectorAll(".fx").forEach(n => n.remove()); }
+    catch (e) { console.error(e); document.querySelectorAll(".fx").forEach(n => n.remove()); swap(); }   // clear the cover first: never leave a stuck screen
     finally { running = false; release(); }
   }
 
