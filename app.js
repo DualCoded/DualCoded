@@ -221,7 +221,7 @@
     // every state outline again on each frame.
     const pinImg = new Image(); pinImg.src = DCFX.cemURI("white");
     const solid = () => [gWater, gStates, gMarkers.selectAll(".pin")];
-    function camera(side, from, to, dur, ease) {
+    function camera(side, from, to, dur, ease, go) {
       const cv = cam?.cv || document.createElement("canvas"), g = cv.getContext("2d"), k = Math.min(2, devicePixelRatio || 1);
       cam?.stop();
       cv.width = Math.round(W * k); cv.height = Math.round(H * k);
@@ -259,7 +259,7 @@
       return new Promise(res => {
         let t0 = 0;
         const f = now => { t0 = t0 || now; const t = Math.min(1, (now - t0) / dur); if (!on) return res(); draw(ease(t)); t < 1 ? requestAnimationFrame(f) : res(); };
-        requestAnimationFrame(f);
+        Promise.resolve(go).then(() => requestAnimationFrame(f));
       });
     }
     function cameraOff() { solid().forEach(s => s.style("visibility", null)); if (cam) { cam.stop(); cam.cv.remove(); cam = null; } }
@@ -273,13 +273,14 @@
       await camera(side, 1, 7, 720, d3.easeCubicInOut);
     }
 
-    async function zoomOut(fromSide) {
+    // go: the map gets ready right away (behind the transition) and the camera leaves once this resolves
+    async function zoomOut(fromSide, go) {
       layout();
       gStates.selectAll("path").classed("hot-508", false).classed("hot-732", false);
       clearTimeout(away);
       if (SIDES[fromSide] && !REDUCE) {
         soft().forEach(s => s.interrupt().style("opacity", 0).style("display", "none"));
-        await camera(fromSide, 7, 1, 800, d3.easeCubicOut);
+        await camera(fromSide, 7, 1, 800, d3.easeCubicOut, go);
       }
       cameraOff();
       soft().forEach(s => s.style("display", null).transition().duration(400).style("opacity", 1));
@@ -322,15 +323,19 @@
   async function backToMap() {
     if (busy) return; busy = true;
     const from = st.side;
+    let open, zoom;
+    const opened = new Promise(r => { open = r; });
     try {
       await DCFX.run("wipe", () => {
         view = "map"; theme("map");
         $("#store").classList.remove("is-active");
         $("#landing").classList.add("is-active");
         $("#landing").classList.remove("leaving");
+        zoom = map.zoomOut(from, opened);
       }, "508 × 732");
-      await map.zoomOut(from);
-    } finally { busy = false; }
+      open();
+      await zoom;
+    } finally { open(); busy = false; }
   }
   $("#toMap").addEventListener("click", () => { history.pushState(null, "", "#/"); backToMap(); });
 

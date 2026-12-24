@@ -110,8 +110,8 @@ img { display: block; }
 .fx-cluster-back { position: absolute; inset: 0; background: #050505; }
 /* 732 · TAG: hand-styled DÜALCODED signature written out in white ink on black */
 .fx-sig { contain: strict; }
-.tg-paper { position: absolute; inset: 0; background: #0a0a0a; }
-.tg-art { position: absolute; left: 50%; top: 50%; width: min(86vw, 980px); transform: translate(-50%, -50%); overflow: visible; }
+.tg-paper { position: absolute; inset: 0; background: #0a0a0a; will-change: transform; }
+.tg-art { position: absolute; left: 50%; top: 50%; width: min(86vw, 980px); transform: translate(-50%, -50%); overflow: visible; will-change: transform, opacity; }
 .tg-art path { fill: none; stroke: #f3f1ec; stroke-width: 25; stroke-linecap: round; stroke-linejoin: round; }
 .tg-art .bulb, .tg-art .dot { fill: #f3f1ec; }
 .tg-sub { position: absolute; left: 50%; bottom: 13vh; transform: translateX(-50%); font: 700 12px var(--sans); letter-spacing: .42em; margin-right: -.42em; text-transform: uppercase; color: #f3f1ec; opacity: 0; white-space: nowrap; }

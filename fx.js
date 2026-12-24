@@ -23,9 +23,10 @@
   // frame-driven tween: step(easedT) every frame for `duration` ms
   function play(duration, step, curve = t => 1 - Math.pow(1 - t, 3)) {
     return new Promise(res => {
-      const t0 = performance.now();
+      let last = 0, ran = 0;   // counts from the first drawn frame; after a late frame it carries on from where it was instead of jumping
       const f = now => {
-        const t = Math.min(1, (now - t0) / duration);
+        ran += last ? Math.min(34, now - last) : 0; last = now;
+        const t = Math.min(1, ran / duration);
         step(curve(t));
         if (t < 1) requestAnimationFrame(f); else res();
       };
@@ -165,8 +166,7 @@
     wave = performance.now();
     await run(() => wave + Math.min(700, 80 + far * 24 + 310));
     await sleep(Math.max(0, wave + 720 - performance.now()));
-    swap();
-    await sleep(80);
+    await swap();
     // 3) out: banner lifts off, crosses fall away center-first so the store opens from the middle
     banner.animate([{ transform: "translate(-50%,-50%) scale(1)", opacity: 1 }, { transform: "translate(-50%,-50%) scale(1.15)", opacity: 0 }],
       { duration: 240, easing: OUT, fill: "forwards" });
@@ -244,10 +244,12 @@
     const k = Math.max(W / box.offsetWidth, H / box.offsetHeight) * 1.25;
 
     // 1) up from black: slow drone drift down and in over the skyline, haze sliding across
-    root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280, easing: "ease-out", fill: "both" });
+    root.style.opacity = .01;
     const drift = scene.animate([{ transform: "translate3d(1.5%,-2%,0) scale(1.14)" }, { transform: "translate3d(0,0,0) scale(1.04)" }],
       { duration: 2300, easing: "cubic-bezier(.25,.6,.35,1)", fill: "both" });
     haze.animate([{ transform: "translate3d(-4%,0,0)" }, { transform: "translate3d(-22%,0,0)" }], { duration: 3000, easing: "linear", fill: "both" });
+    await drawn(3);   // the big photo and the haze reach the graphics chip while still unseen
+    root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280, easing: "ease-out", fill: "both" });
     await sleep(380);
     // 2) the box slams in with a red light spill on the city, then the word wipes across it
     box.animate([{ transform: "translate(-50%,-50%) scale(1.9)", opacity: 0 },
@@ -270,8 +272,7 @@
     red.style.opacity = 1;
     [scene, haze, glow, box, $(".nc-grade")].forEach(el => el.remove());
     root.style.background = "transparent";
-    swap();
-    await sleep(90);
+    await swap();
     // 4) the red lifts off the top, its lower edge darkening like a shutter
     await done(red.animate([{ transform: "translate3d(0,0,0)" }, { transform: "translate3d(0,-104%,0)" }],
       { duration: 520, easing: "cubic-bezier(.7,0,.2,1)", fill: "both" }));
@@ -361,6 +362,14 @@
     const lens = strokes.map(s => s.el.getTotalLength());
     strokes.forEach((s, i) => { s.el.style.strokeDasharray = lens[i]; s.el.style.strokeDashoffset = lens[i]; });
 
+    // the ink effect is slow the first time it is drawn: run it once, unseen, before anything moves
+    root.style.opacity = .01; strokes[0].el.style.strokeDashoffset = 0;
+    const blot = bulb(g, strokes[0].el, true);
+    blot.animate([{ transform: "scale(.5)" }, { transform: "scale(1)" }], 600);
+    svg.style.transform = "translate(-50%,-50%) scale(1.35)"; await drawn(2);   // at the size it leaves at,
+    svg.style.transform = ""; await drawn(2);                                    // and the size it is written at
+    blot.remove(); strokes[0].el.style.strokeDashoffset = lens[0];
+
     // 1) black comes up fast
     await done(root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out", fill: "both" }));
 
@@ -396,10 +405,14 @@
     await sleep(end - t + 110 + 300 + 120);
 
     // 4) hand-off: the tag punches toward the camera while the black lifts away to the store
-    swap();
-    await sleep(70);
-    svg.animate([{ transform: "translate(-50%,-50%) scale(1)", opacity: 1 }, { transform: "translate(-50%,-50%) scale(1.35)", opacity: 0 }],
-      { duration: 420, easing: "cubic-bezier(.5,0,.75,0)", fill: "forwards" });
+    // the ink is dry: drop the finished stroke animations so the whole word moves as one flat picture
+    strokes.forEach(s => { s.el.style.strokeDasharray = "none"; s.el.style.strokeDashoffset = 0; });
+    svg.getAnimations({ subtree: true }).forEach(a => a.cancel());
+    await swap();
+    // (it holds its last pose until the scene is gone: letting it finish makes the browser redraw the ink at the new size)
+    svg.animate([{ transform: "translate(-50%,-50%) scale(1)", opacity: 1, easing: "cubic-bezier(.5,0,.75,0)" },
+                 { transform: "translate(-50%,-50%) scale(1.35)", opacity: 0, offset: .42 }, { transform: "translate(-50%,-50%) scale(1.35)", opacity: 0 }],
+      { duration: 1000, fill: "forwards" });
     sub.animate([{ opacity: .7 }, { opacity: 0 }], { duration: 160, fill: "forwards" });
     await done(paper.animate([{ transform: "translateY(0)" }, { transform: "translateY(-104%)" }],
       { duration: 560, delay: 120, easing: "cubic-bezier(.7,0,.2,1)", fill: "both" }));
@@ -492,8 +505,7 @@
                  { transform: "translate(-50%,-50%) rotate(-6deg) scale(1)", opacity: 1 }],
       { duration: 380, easing: "cubic-bezier(.2,.9,.3,1)", fill: "both" });
     await sleep(400);
-    swap();
-    await sleep(80);
+    await swap();
     // 2) the pile gives way: top rows tumble first, everything drops off the bottom
     tag.animate([{ opacity: 1, transform: "translate(-50%,-50%) rotate(-6deg) scale(1)" }, { opacity: 0, transform: "translate(-50%,60%) rotate(8deg) scale(.96)" }],
       { duration: 320, easing: "cubic-bezier(.55,0,.85,.4)", fill: "forwards" });   // falls with the pile
@@ -523,7 +535,7 @@
     const D = DOOR[side], path = D.path(), W = innerWidth, H = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
     const root = layer("fx-door"), cv = document.createElement("canvas"), g = cv.getContext("2d");
     cv.width = W * dpr; cv.height = H * dpr; root.appendChild(cv);
-    const s1 = Math.hypot(W, H) / 2 / D.r * 1.06, s0 = fromMap && side === "732" ? 2.45 : .5;   // from the map it grows out of the zoomed pin
+    const s1 = Math.hypot(W, H) / 2 / D.r * 1.06, s0 = fromMap && side === "732" ? 2.45 : .9;   // from the map it grows out of the zoomed pin
     const draw = (s, rot, hole, fill = D.fill) => {
       g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, cv.width, cv.height);
       if (hole) { g.fillStyle = D.fill; g.fillRect(0, 0, cv.width, cv.height); }
@@ -534,19 +546,19 @@
       g.fillStyle = fill; g.fill(path);
     };
     const ex = t => s0 * Math.pow(s1 / s0, t);
-    await play(360, t => {
+    await play(340, t => {
       const v = Math.round(242 - 232 * Math.min(1, t * 2.2));   // from the map the white cross pin darkens as it grows
       draw(ex(t), D.rot * (fromMap ? t : t - 1), false, fromMap && side === "732" ? `rgb(${v},${v},${v})` : D.fill);
-    }, t => t * t * (1.6 - .6 * t));
+    }, t => t * (.8 + .2 * t));
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = D.fill; g.fillRect(0, 0, cv.width, cv.height);
-    swap(); await sleep(70);
-    const h0 = .5, hx = t => h0 * Math.pow(s1 / h0, t);
-    await play(480, t => draw(hx(t), D.rot * (1 - t), true), t => t * (1.7 - .7 * t));
+    await swap();
+    const h0 = .9, hx = t => h0 * Math.pow(s1 / h0, t);
+    await play(460, t => draw(hx(t), D.rot * (1 - t), true), t => t * (.85 + .15 * t));
     root.remove();
   }
 
   // ================== QUICK ONES ==================
-  // Same contract as the scenes (cover, swap(), 70ms, reveal) in about 0.85s, which leaves room under a second
+  // Same contract as the scenes (cover, await swap(), reveal) in about 0.85s, which leaves room under a second
   // for the page swap itself. Each one is a few composited elements, or one canvas.
   const linear = t => t;
   function board() {
@@ -567,7 +579,7 @@
       await im.decode();
       const cv = document.createElement("canvas"); cv.width = cv.height = px;
       cv.getContext("2d").drawImage(im, 0, 0, px, px);
-      STOCK.push(cv);
+      STOCK.push(await createImageBitmap(cv));   // really painted now, not the first time it is used
     }
   }
   if (!REDUCE) (window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => stockUp().catch(() => {}));
@@ -587,10 +599,10 @@
       { clipPath: small, transform: "scale(.93) rotate(0deg)", opacity: 1, offset: .42 },
       { clipPath: small, transform: "scale(1) rotate(0deg)", opacity: 1, offset: .6, easing: "cubic-bezier(.6,0,.3,1)" },
       { clipPath: full, transform: "scale(1) rotate(0deg)", opacity: 1 }], { duration: 400, fill: "both" }));
-    swap(); await sleep(70);
+    await swap();
     await done(red.animate([
       { clipPath: full, transform: "translateX(0)", easing: "cubic-bezier(.3,.8,.3,1)" },
-      { clipPath: bar, transform: "translateX(0)", offset: .52, easing: "cubic-bezier(.7,0,.9,.5)" },
+      { clipPath: bar, transform: "translateX(0)", offset: .4, easing: "cubic-bezier(.4,.1,.8,.8)" },
       { clipPath: bar, transform: "translateX(102%)" }], { duration: 420, fill: "both" }));
     root.remove();
   }
@@ -613,9 +625,9 @@
         g.drawImage(p.im, -p.sz / 2, -p.sz / 2, p.sz, p.sz); g.restore();
       });
     };
-    await play(400, t => draw(t - 1), t => 1 - Math.pow(1 - t, 2.2));
-    swap(); await sleep(70);
-    await play(390, draw, t => Math.pow(t, 2.1));
+    await play(410, t => draw(t - 1), t => 1 - Math.pow(1 - t, 1.5));
+    await swap();
+    await play(400, draw, t => Math.pow(t, 1.4));
     root.remove();
   }
 
@@ -634,11 +646,11 @@
     await Promise.all([...root.querySelectorAll(".rp-tape")].map(el => done(el.animate(
       [{ clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)" }], { duration: 180, delay: 190, easing: "cubic-bezier(.3,.7,.3,1)", fill: "both" }))));
     await sleep(30);
-    swap(); await sleep(70);
+    await swap();
     // the tear opens from the right, then both sheets let go
     const rip = (el, d) => done(el.animate([
       { transform: "translateY(0) rotate(0deg)", easing: "cubic-bezier(.3,.6,.5,1)" },
-      { transform: `translateY(${d * 2}%) rotate(${d * 3}deg)`, offset: .36, easing: "cubic-bezier(.6,0,.8,.5)" },
+      { transform: `translateY(${d * 2}%) rotate(${d * 3}deg)`, offset: .3, easing: "cubic-bezier(.4,.2,.8,.8)" },
       { transform: `translateY(${d * 85}%) rotate(${d * 9}deg)` }], { duration: 400, fill: "both" }));
     top.style.transformOrigin = bot.style.transformOrigin = "0% 50%";
     await Promise.all([rip(top, -1), rip(bot, 1)]);
@@ -669,9 +681,9 @@
         });
       });
     };
-    await play(400, t => { const e = 1 - Math.pow(1 - t, 2.4); draw(1 - e, Math.cos(t * Math.PI * 1.5) * (1 - t * .35)); }, linear);
-    swap(); await sleep(70);
-    await play(390, t => draw(-Math.pow(t, 2.1), Math.sin(t * Math.PI * .8)), linear);
+    await play(410, t => { const e = 1 - Math.pow(1 - t, 1.5); draw(1 - e, Math.cos(t * Math.PI * 1.5) * (1 - t * .35)); }, linear);
+    await swap();
+    await play(420, t => draw(-Math.pow(t, 1.4), Math.sin(t * Math.PI * .8)), linear);
     root.remove();
   }
 
@@ -680,7 +692,7 @@
   async function racks(swap) {
     const root = layer("fx-racks");
     root.innerHTML = `<div class="rk rk-l"><b>732</b></div><div class="rk rk-r"><b>508</b></div><i class="rk-x">×</i>`;
-    const [l, r, x] = root.children, IN = "cubic-bezier(.6,0,.85,.3)", OUT = "cubic-bezier(.7,0,.2,1)";
+    const [l, r, x] = root.children, IN = "cubic-bezier(.45,.05,.75,.7)", OUT = "cubic-bezier(.45,0,.4,1)";
     const slide = (el, d, from, to, dur, easing) => el.animate([{ transform: `translateX(${from * d}%)` }, { transform: `translateX(${to * d}%)` }], { duration: dur, easing, fill: "both" });
     slide(r, 1, 102, 0, 320, IN);
     await done(slide(l, -1, 102, 0, 320, IN));
@@ -689,7 +701,7 @@
     x.animate([{ transform: "translate(-50%,-50%) rotate(-90deg) scale(2)", opacity: 0 }, { transform: "translate(-50%,-50%) rotate(6deg) scale(.92)", opacity: 1, offset: .65 }, { transform: "translate(-50%,-50%)", opacity: 1 }],
       { duration: 260, easing: "cubic-bezier(.2,.8,.25,1)", fill: "both" });
     await sleep(330);
-    swap(); await sleep(70);
+    await swap();
     x.animate([{ transform: "translate(-50%,-50%)", opacity: 1 }, { transform: "translate(-50%,-50%) rotate(90deg) scale(.4)", opacity: 0 }], { duration: 180, easing: "ease-in", fill: "forwards" });
     slide(r, 1, 0, 102, 520, OUT);
     await done(slide(l, -1, 0, 102, 520, OUT));
@@ -733,6 +745,14 @@
     return QUICK[side][name];
   }
 
+  const frame = () => new Promise(requestAnimationFrame);
+  const shown = new Set();
+  // resolves once `need` frames in a row come through on time (at most 300ms, so a slow phone never gets stuck behind the cover)
+  async function drawn(need = 1) {
+    const t0 = await frame();
+    for (let last = t0, now, ok = 0; last - t0 < 300; last = now) { now = await frame(); ok = now - last < 24 ? ok + 1 : 0; if (ok >= need) return; }
+  }
+
   let running = false;
   async function run(kind, swap, label, fromMap) {
     if (REDUCE || running) { swap(); return; }
@@ -741,8 +761,16 @@
   async function perform(fx, swap, ...args) {
     running = true;
     document.body.classList.add("fx-hold");
-    // every transition starts its reveal right after swap() (+60-90ms), so release with it
-    const swapAndRelease = () => { swap(); setTimeout(release, 70); };
+    // The cover holds still until the new page is really drawn, then the page's entrance and the reveal start together.
+    // A fixed wait was too short whenever drawing the store took longer: the reveal froze half open.
+    // The first time a page shows, its pieces are painted from scratch once they're let go, so hold on a little longer.
+    const swapAndRelease = async () => {
+      swap(); await drawn(); release();
+      const page = document.body.dataset.theme || "", fresh = !shown.has(page);
+      shown.add(page);
+      await drawn(fresh ? 4 : 1);
+      performance.mark("fx-open");   // the reveal starts here (read by the speed tests)
+    };
     try { await fx(swapAndRelease, ...args); }
     catch (e) { console.error(e); document.querySelectorAll(".fx").forEach(n => n.remove()); swap(); }   // clear the cover first: never leave a stuck screen
     finally { running = false; release(); }
