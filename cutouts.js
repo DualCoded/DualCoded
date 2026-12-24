@@ -1,9 +1,34 @@
-// The featured piece also shows its other side. Key: first 8 characters of the item id. Value: the photo the cutout
+// The other side of each piece, shown on hover and next to the featured piece. Key: first 8 characters of the item id. Value: the photo the cutout
 // /cutouts/<id>-b.webp was made from, what it shows, and what the main photo shows.
+// Only one value, starting with "-": no usable photo of the other side. It is looked for again when the photos change.
 window.DC_OTHER_SIDE = {
   "a210b882": ["5076560522_0879f019f7e24bfc9a3f94716c9a5796", "Back", "Front"],
   "221b0764": ["5523398128_af104583707a4aac8c91890185e32575", "Front", "Back"],
-  "86d07d85": ["5523390152_3bb86019d05449d68dc6db50d3df4eb3", "Front", "Back"]
+  "86d07d85": ["5523390152_3bb86019d05449d68dc6db50d3df4eb3", "Front", "Back"],
+  "37b22e58": ["5569874226_3fe782af66764f34a99a7e7c71f5d864", "Back", "Front"],
+  "d266c830": ["5565011339_9c93e53d698247e787008933b95ed5e0", "Back", "Front"],
+  "eb519beb": ["5569864487_17a4e11fe4134e48affb1d52f38b1dd9", "Back", "Front"],
+  "c74035be": ["5570639639_40f92510d63f446d896bfeb070b57aae", "Back", "Front"],
+  "0fce3b6e": ["5569861941_cbb8fb66feff47b29257696d0203a4bd", "Back", "Front"],
+  "f1e37802": ["5569879116_e3471dbb114e4180b2ee556ab9f52c73", "Back", "Front"],
+  "fb134ae7": ["5569869287_004ef8842fbe4704b8798a2110389c61", "Back", "Front"],
+  "3635d778": ["5537009058_4c9bea73a88940b5a684bfff0f77f8fa", "Back", "Front"],
+  "e4566f2f": ["5530259475_a21143f7009f4617b95d626afeffdb7b", "Back", "Front"],
+  "346ca8d0": ["5523443337_e1afde6862174cb88c936f06ff53f945", "Back", "Front"],
+  "2051958b": ["5523517782_88eb85843e5e47c5a271839480d79232", "Back", "Front"],
+  "103fa48d": ["5475871008_62c6bf93154d42519dbe2bd7719e73fb", "Front", "Back"],
+  "8c646a2c": ["5501559518_c71dbd52fc75466cbba126b36905ff5f", "Back", "Front"],
+  "4204fc54": ["5501468444_35035836f794478daf78d29502e45fd5", "Back", "Front"],
+  "e03796a6": ["5501423367_341782e08be84cdcae401f8539612892", "Back", "Front"],
+  "a3cfe44b": ["5496549939_b73da46049204819860b9bcc31a7cd8b", "Back", "Front"],
+  "801c0106": ["5494994058_7123d12ca41c4e24900f266bf7f925e6", "Back", "Front"],
+  "0e9fde77": ["5494562935_b5dd89f6cd8e4f8d9fcae4f44a96b203", "Back", "Front"],
+  "e2e79d77": ["5431957757_98267dd5622a4c34ad2dbc06a73a523e", "Back", "Front"],
+  "1e560d63": ["5374525459_e81ba51c4bab4fbfbf22369df313f0b9", "Back", "Front"],
+  "dc038447": ["5348944201_d0a71e7e69b746e790bcb051c298a270", "Back", "Front"],
+  "65b01db0": ["5349066971_b4f67ccec8be4a5abaa343e8d3685201", "Side", "Front"],
+  "ddea9c3a": ["5172791490_aca05d25c5dd44c6b6e882faa0691028", "Back", "Front"],
+  "0303ad90": ["-c26892b8"]
 };
 // Pieces with a cutout (no background) in /cutouts. Key: first 8 characters of the item id. Value: the main photo it was
 // made from, so if the main photo changes the site goes back to the normal photo until a new cutout is made.

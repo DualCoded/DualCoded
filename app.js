@@ -52,7 +52,7 @@
 
   function theme(t) { document.body.dataset.theme = t; }
 
-  // the featured piece's other side (cutouts.js): { src, full, name, main }, or null
+  // a piece's other side, for hovering and the featured spot (cutouts.js): { src, full, name, main }, or null
   const otherSide = i => {
     const k = String(i.id).slice(0, 8), o = cutFor(i) && window.DC_OTHER_SIDE?.[k], full = o && i.photos.find(p => p.includes(o[0]));
     return full ? { src: `cutouts/${k}-b.webp`, full, name: o[1], main: o[2] } : null;
@@ -595,9 +595,14 @@
   }
   // a cutout that can't load falls back to the normal photo
   $("#store").addEventListener("error", e => {
-    const im = e.target; if (!im.dataset?.full) return;
+    const im = e.target;
+    if (im.matches?.(".cut img.alt")) { im.remove(); return; }
+    if (!im.dataset?.full) return;
+    im.parentElement.querySelector("img.alt")?.remove();
     im.closest(".card-img").classList.remove("cut"); im.referrerPolicy = "no-referrer"; im.src = im.dataset.full; delete im.dataset.full;
   }, true);
+  // the front only steps aside on hover once the back is there to replace it
+  $("#store").addEventListener("load", e => { if (e.target.matches?.(".cut img.alt")) e.target.parentElement.classList.add("two"); }, true);
   // the popup opens on the real photo: start loading it as soon as someone reaches for a cutout card
   const warmed = new Set();
   $("#store").addEventListener("pointerover", e => {
@@ -657,12 +662,15 @@
       }).catch(() => { tag.remove(); img.style.visibility = ""; if (badge) badge.style.opacity = ""; });
   }
 
+  const CAN_HOVER = matchMedia("(hover: hover)").matches;   // phones never show the hover photo, so they skip loading it
   function cardHTML(i) {
     const vintage = st.side === "508", cut = cutFor(i);
     const tilt = vintage && !cut ? ((hash(i.id) % 5) - 2) * 0.45 : 0;
     const badge = i.status === "hold" ? `<span class="badge hold">On hold</span>` : isNew(i) ? `<span class="badge">New</span>` : "";
     const mark = st.side === "all" ? (i.side === "732" ? `<span class="side-mark t732">732</span>` : `<span class="side-mark t508">508</span>`) : "";
-    const alt = i.photos?.[1] ? `<img class="alt" src="${esc(pic(i.photos[1], "P6"))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : "";
+    const back = cut && CAN_HOVER && otherSide(i);   // hovering shows the other side; a cutout without one just stays put
+    const alt = back ? `<img class="alt" src="${back.src}" alt="" loading="lazy" decoding="async">`
+      : !cut && i.photos?.[1] ? `<img class="alt" src="${esc(pic(i.photos[1], "P6"))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : "";
     const tape = vintage ? `<span class="tape">${money(i.price)}${i.size ? `<small>size ${esc(i.size)}</small>` : ""}</span>` : "";
     const drop = !REDUCE && i.status !== "hold" && isNew(i) && !dropSeen.has(String(i.id))
       ? `<div class="card-tag" aria-hidden="true" style="${tilt ? `transform:rotate(${tilt}deg)` : ""}"><b>just dropped</b><span>dualcoded · ${esc(i.side)}</span></div>` : "";
@@ -826,14 +834,14 @@
   }
   $("#grid").addEventListener("keydown", e => { const c = e.target.closest(".card"); if (c && e.key === "Enter") openItemNav(c.dataset.id); });
 
-  const SOLD_MAX = 40;
+  const SOLD_MAX = 10;
   function renderSold() {
     const all = ITEMS.filter(i => i.status === "sold" && (st.side === "all" || i.side === st.side))
       .sort((a, b) => (b.sold_at || b.created_at || "").localeCompare(a.sold_at || a.created_at || ""));
     const sold = all.slice(0, SOLD_MAX);
     $("#soldWrap").hidden = !sold.length;
     $("#soldRow").innerHTML = sold.map(i => `<button class="sold-item" data-id="${esc(i.id)}" aria-label="${esc(i.title)}, sold">
-        <img src="${esc(pic(i.photos?.[0], "P5"))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"><span>SOLD</span>
+        <img src="${esc(pic(i.photos?.[0], "P5"))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
         <p>${esc(i.title)}</p>${money(i.price) ? `<small>Sold for ${money(i.price)}</small>` : ""}</button>`).join("")
       + (all.length > SOLD_MAX || STATS ? `<a class="sold-more" href="${esc(C.DEPOP_SHOP)}" target="_blank" rel="noopener">
         <b>${soldOnline(STATS) || all.length}</b><span>sold online${soldInPerson() ? ` · ${soldInPerson()} in person` : ""}</span><em>See them on Depop ↗</em></a>` : "");
@@ -858,7 +866,7 @@
     $("#landWho").innerHTML = `<a href="${esc(C.DEPOP_SHOP)}" target="_blank" rel="noopener" aria-label="Rated ${r.toFixed(1)} out of 5 from ${s.reviews} reviews, ${online} sold online, ${inPerson} sold in person">
       <span class="ls-line">${stars(r)}<b>${r.toFixed(1)}</b><span class="ls-dim">${s.reviews} reviews</span></span>
       <span class="ls-line"><b>${online}</b> sold online${inPerson ? ` <span class="ls-dim">·</span> <b>${inPerson}</b> in person` : ""}</span></a>`;
-    $("#soldCount").textContent = `· ${online} sold online${inPerson ? ` · ${inPerson} in person` : ""}`;
+    $("#soldCount").innerHTML = `<b>${online}</b> sold online${inPerson ? ` · <b>${inPerson}</b> in person` : ""}`;
     renderTicker(s.recent);
     heroCounter();
   }
@@ -933,6 +941,7 @@
       f.appendChild(im); pics.push(im);
       anims.push(im.animate(steps.map(s => { const c = Math.max(s.w / nw, s.h / nh) * s.z / s1; return { transform: `scale(${c * W / s.w},${c * H / s.h})` }; }), { duration: dur, fill: "both" }));
       if (cut && src === cut.photo) anims.push(im.animate(cut.out ? [{ opacity: 1 }, { opacity: 1, offset: .35 }, { opacity: 0, offset: .85 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1, offset: .5 }, { opacity: 1 }], { duration: dur, fill: "both" }));
+      else if (cut && !cut.out && !n && imgs[1] && imgs[1] !== cut.photo) anims.push(im.animate([{ opacity: 0 }, { opacity: 1 }], { duration: dur * .35, easing: "ease-out", fill: "both" }));   // leaving while the back is showing
       else if (n) anims.push(im.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur * .35, easing: "ease-out", fill: "forwards" }));
     });
     anims.forEach(a => a.pause());
