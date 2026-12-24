@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,300..900;1,62..125,300..900&family=Permanent+Marker&family=Special+Elite&family=UnifrakturCook:wght@700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=112">
+  <link rel="stylesheet" href="styles.css?v=116">
 </head>
 <body data-theme="map">
 
@@ -64,9 +64,14 @@
 
     <div class="hero" id="hero"></div>
 
-    <div class="filters">
-      <div class="cats" id="cats"></div>
-      <div class="filter-right">
+    <div class="filters" id="filters">
+      <div class="rail-wrap">
+        <button class="rail-go prev" id="railPrev" aria-hidden="true" tabindex="-1" hidden>‹</button>
+        <div class="rail" id="rail" role="group" aria-label="Filter by category and brand"></div>
+        <button class="rail-go next" id="railNext" aria-hidden="true" tabindex="-1" hidden>›</button>
+      </div>
+      <button class="filter-btn" id="filterBtn" aria-expanded="false" aria-controls="filterPanel">Filter<b id="filterN" hidden></b></button>
+      <div class="filter-right" id="filterPanel">
         <input id="search" type="search" placeholder="Search" aria-label="Search">
         <select id="size" aria-label="Size"></select>
         <select id="sort" aria-label="Sort">
@@ -77,6 +82,7 @@
       </div>
     </div>
 
+    <section class="feat" id="feat" aria-label="Featured piece" hidden></section>
     <main class="grid" id="grid" aria-live="polite"></main>
     <p class="empty" id="empty" hidden></p>
 
@@ -109,12 +115,19 @@
       <div class="m-info">
         <p class="m-side" id="mSide"></p>
         <h2 id="mTitle"></h2>
-        <p class="m-price" id="mPrice"></p>
+        <div class="m-priceline"><p class="m-price" id="mPrice"></p><p class="m-ship" id="mShip" aria-live="polite"></p></div>
         <p class="m-offer" id="mOffer"><b>Offers welcome.</b> DM us on Instagram.</p>
         <dl class="m-specs" id="mSpecs"></dl>
-        <p class="m-desc" id="mDesc"></p>
         <div class="m-actions" id="mActions"></div>
+        <p class="m-desc" id="mDesc"></p>
         <button class="m-share" id="mShare">Copy link to this piece</button>
+      </div>
+      <!-- phones: price + Buy now stay at the bottom of the popup -->
+      <div class="buybar" id="buyBar" hidden>
+        <p class="bb-msg" id="bbMsg" role="alert" hidden></p>
+        <div class="bb-price"><b id="bbPrice"></b><span id="bbShip"></span></div>
+        <button class="btn primary" id="bbBuy">Buy now</button>
+        <p class="bb-note">All sales final · Secure checkout by Square</p>
       </div>
     </article>
   </div>
@@ -130,12 +143,13 @@
 
   <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
-  <script src="config.js?v=112"></script>
+  <script src="config.js?v=116"></script>
   <script>
     if (window.DC_CONFIG.SUPABASE_URL) document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>');
   </script>
-  <script src="data.js?v=112"></script>
-  <script src="fx.js?v=112"></script>
-  <script src="app.js?v=112"></script>
+  <script src="data.js?v=116"></script>
+  <script src="cutouts.js?v=116"></script>
+  <script src="fx.js?v=116"></script>
+  <script src="app.js?v=116"></script>
 </body>
 </html>

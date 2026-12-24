@@ -15,6 +15,8 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   // Depop photo at a smaller size instead of the 1280px original: P4 210px, P5 320px, P6 480px, P1 640px, P7 960px. Other URLs pass through.
   const pic = (u, size) => String(u ?? "").replace(/(\/\/media-photos\.depop\.com\/.+\/)P0\.jpg(?=$|\?)/, `$1${size}.jpg`);
+  // the piece with its background removed, if there is one for its current main photo (see cutouts.js)
+  const cutFor = i => { const k = String(i.id).slice(0, 8), key = window.DC_CUTOUTS?.[k]; return key && i.status !== "sold" && i.photos?.[0]?.includes(key) ? `cutouts/${k}.webp` : ""; };
   const money = n => { const v = Number(n); return v ? "$" + (v % 1 ? v.toFixed(2) : v) : ""; };
   const avail = side => ITEMS.filter(i => i.status !== "sold" && (side === "all" || i.side === side));
   const isNew = i => i.created_at && (Date.now() - Date.parse(i.created_at)) < 7 * 864e5;
@@ -297,43 +299,26 @@
       const n = pool.filter(i => (side === "all" ? i.side === b.side : true) && b.re.test(brandText(i))).length;
       if (n || (b.always && side !== "all")) out.push({ ...b, n });
     }
-    return out;
+    return out.sort((a, b) => (b.n > 0) - (a.n > 0));   // in stock first, the ones at 0 go last
   }
   const promise = side => side === "all" ? `${C.PROMISE["732"]} · ${C.PROMISE["508"].toLowerCase()}` : C.PROMISE[side];
-  function chipsHTML(side) {
-    const n = avail(side).length;
-    return `<div class="brands" role="group" aria-label="Filter by brand">
-      <button class="brand${st.brand ? "" : " on"}" data-brand="" aria-pressed="${!st.brand}">All <em>${n}</em></button>
-      ${brandsFor(side).map(b => `<button class="brand${b.n ? "" : " zero"}${st.brand === b.name ? " on" : ""}" data-brand="${esc(b.name)}" aria-pressed="${st.brand === b.name}">${esc(b.name)} <em>${b.n}</em></button>`).join("")}</div>`;
-  }
 
   function heroHTML(side) {
-    const check = `<p class="hero-promise"><i aria-hidden="true">✓</i>${esc(promise(side))}</p>`;
+    const line = who => `<div class="hero-line"><p class="hero-who">${who}</p><p class="hero-promise"><i aria-hidden="true">✓</i>${esc(promise(side))}</p></div>`;
+    const from = s => `<b>${esc(SIDES[s].owner)}</b> · ${esc(SIDES[s].place)}`;
     if (side === "732") return `<div class="hero-732">
         ${clusterHTML()}
-        <p class="hero-who"><b>${esc(SIDES["732"].owner)}</b> · ${esc(SIDES["732"].place)} · 732</p>
-        <div class="ht"><h1 class="hero-title">Streetwear</h1></div>${check}${chipsHTML(side)}</div>`;
+        <div class="ht"><h1 class="hero-title">Streetwear</h1></div>${line(from("732"))}</div>`;
     if (side === "508") return `<div class="hero-508">
         <span class="hero-tape">508</span>
-        <p class="hero-who"><b>${esc(SIDES["508"].owner)}</b> · ${esc(SIDES["508"].place)} · 508</p>
-        <div class="ht"><h1 class="hero-title"><span class="hw">Vintage /</span> <span class="hw">Y2K</span></h1></div>${check}${chipsHTML(side)}</div>`;
+        <div class="ht"><h1 class="hero-title"><span class="hw">Vintage /</span> <span class="hw">Y2K</span></h1></div>${line(from("508"))}</div>`;
     return `<div class="hero-all">
-        <p class="hero-who">Both racks · <b>${esc(SIDES["732"].owner)}</b> (732) and <b>${esc(SIDES["508"].owner)}</b> (508)</p>
-        <div class="ht"><h1 class="hero-title"><b class="hl">732</b> <span>×</span> <b class="hr">508</b></h1></div>${check}${chipsHTML(side)}</div>`;
+        <div class="ht"><h1 class="hero-title"><b class="hl">732</b> <span>×</span> <b class="hr">508</b></h1></div>${line(`<b>${esc(SIDES["732"].owner)}</b> + <b>${esc(SIDES["508"].owner)}</b>`)}</div>`;
   }
-  $("#hero").addEventListener("click", e => {
-    const b = e.target.closest(".brand"); if (!b) return;
-    st.brand = b.dataset.brand === st.brand ? "" : b.dataset.brand;   // tapping the active chip again clears it
-    $("#hero").querySelectorAll(".brand").forEach(c => {
-      const on = c.dataset.brand === st.brand; c.classList.toggle("on", on); c.setAttribute("aria-pressed", on);
-    });
-    renderGrid(true);
-    if (st.brand && innerWidth < 760) $(".filters").scrollIntoView({ behavior: REDUCE ? "auto" : "smooth", block: "start" });
-  });
 
   function setSide(side, force) {
     if (!force && side === st.side) return;
-    st.side = side; st.cat = "All"; st.size = ""; st.q = ""; st.brand = ""; $("#search").value = "";
+    st.side = side; st.cat = "All"; st.size = ""; st.q = ""; st.brand = ""; st.sort = "new"; $("#search").value = ""; $("#sort").value = "new"; filterPanel(false);
     theme(side);
     document.querySelectorAll("#switch button").forEach(b => b.classList.toggle("on", b.dataset.side === side));
     moveBar();
@@ -377,23 +362,119 @@
   }
   addEventListener("resize", moveBar);
 
-  function buildFilters() {
-    const items = avail(st.side), counts = {};
-    items.forEach(i => counts[i.category || "Other"] = (counts[i.category || "Other"] || 0) + 1);
-    const cats = ["All", ...C.CATEGORIES.filter(c => counts[c])];
-    $("#cats").innerHTML = cats.map(c => `<button class="cat${c === st.cat ? " on" : ""}" data-cat="${esc(c)}">${esc(c)}<sup>${c === "All" ? items.length : counts[c]}</sup></button>`).join("");
-    const sizes = [...new Set(items.map(i => (i.size || "").trim()).filter(Boolean))].sort();
-    $("#size").innerHTML = `<option value="">All sizes</option>` + sizes.map(s => `<option>${esc(s)}</option>`).join("");
+  // ---- sizes: sellers type them freely ("Kids Large (10-12) Women’s Small"), so the filter groups them into simple
+  //      ones. A piece can sit in more than one group; its own page keeps the full text. ----
+  const LETTER = { xxs: "XS", xs: "XS", "x-small": "XS", "extra small": "XS", small: "S", s: "S", medium: "M", med: "M", m: "M", large: "L", l: "L",
+    "x-large": "XL", "extra large": "XL", xl: "XL", "xx-large": "XXL+", xxl: "XXL+", "2xl": "XXL+", xxxl: "XXL+", "3xl": "XXL+" };
+  const LETTER_RE = /\b(xxs|xs|x-small|extra small|small|s|medium|med|m|xx-large|x-large|extra large|large|l|xxxl|3xl|xxl|2xl|xl)\b/g;
+  const KID_RE = /\b(kids?|youth|toddler|boys?|girls?|child|children)\b/;
+  function sizeGroups(i) {
+    const t = String(i.size || "").toLowerCase().replace(/[’‘`]/g, "'").replace(/'s\b|s'(?=\s|$)/g, "");
+    const out = new Set();
+    if (!t.trim()) return [];
+    if (i.category === "Shoes" || /\b(us|uk|eu)\s*\d/.test(t)) {
+      t.split(/[\/,]|\bor\b/).forEach(p => {
+        const n = p.match(/\d{1,2}(\.5)?/);
+        if (KID_RE.test(p)) out.add("Kids");
+        else if (n) out.add(`Shoe ${n[0]}${/\bwom[ae]n/.test(p) ? " women’s" : ""}`);
+      });
+    } else {
+      const waist = i.category === "Bottoms" && t.match(/\b(2[2-9]|3\d|4\d)\b/);
+      if (waist) out.add(`Waist ${waist[0]}`);
+      // "kids ... women's ..." in one line: read each half on its own; a bare age range like (7/8) or 10-12 means kids
+      else t.split(/(?=\bwom[ae]n)/).forEach(p => {
+        if (KID_RE.test(p) || (!/^wom/.test(p) && /(^|[^\d.])([2-9]|1[0-8])(?![\dx])/.test(p))) out.add("Kids");
+        else (p.match(LETTER_RE) || []).forEach(m => out.add(LETTER[m]));
+      });
+    }
+    if (!out.size) out.add(/one size|o\/?s\b/.test(t) ? "One size" : "Other");
+    return [...out];
   }
-  $("#cats").addEventListener("click", e => {
-    const b = e.target.closest(".cat"); if (!b) return;
-    st.cat = b.dataset.cat;
-    document.querySelectorAll(".cat").forEach(c => c.classList.toggle("on", c === b));
-    renderGrid(true);
+  const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL+", "One size", "Waist", "Shoe", "Kids", "Other"];
+  const sizeRank = g => SIZE_ORDER.indexOf(/^(Waist|Shoe) /.test(g) ? g.split(" ")[0] : g) * 100 + (parseFloat(g.replace(/^\D+/, "")) || 0);
+
+  // one row: All, categories, then brands
+  function buildFilters() {
+    const items = avail(st.side), counts = {}, sizes = {};
+    items.forEach(i => { const c = i.category || "Other"; counts[c] = (counts[c] || 0) + 1; sizeGroups(i).forEach(g => sizes[g] = (sizes[g] || 0) + 1); });
+    const chip = (attr, val, label, n, on) => `<button class="brand${n ? "" : " zero"}${on ? " on" : ""}" ${attr}="${esc(val)}" aria-pressed="${on}">${esc(label)} <em>${n}</em></button>`;
+    const brands = brandsFor(st.side);
+    $("#rail").innerHTML = chip("data-all", "", "All", items.length, st.cat === "All" && !st.brand)
+      + C.CATEGORIES.filter(c => counts[c]).map(c => chip("data-cat", c, c, counts[c], st.cat === c)).join("")
+      + (brands.length ? `<i class="rail-sep" aria-hidden="true"></i>` + brands.map(b => chip("data-brand", b.name, b.name, b.n, st.brand === b.name)).join("") : "");
+    $("#rail").scrollLeft = 0;
+    $("#size").innerHTML = `<option value="">All sizes</option>` + Object.keys(sizes).sort((a, b) => sizeRank(a) - sizeRank(b))
+      .map(g => `<option value="${esc(g)}">${esc(g)} (${sizes[g]})</option>`).join("");
+    markFilters(); railEdges();
+  }
+  function markFilters() {
+    $("#rail").querySelectorAll(".brand").forEach(b => {
+      const on = "all" in b.dataset ? st.cat === "All" && !st.brand : b.dataset.cat ? b.dataset.cat === st.cat : b.dataset.brand === st.brand;
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+    });
+    const n = !!st.size + !!st.q + (st.sort !== "new");   // what's set behind the phone Filter button
+    $("#filterN").textContent = n; $("#filterN").hidden = !n;
+  }
+  // mouse users can't swipe the row: small arrows show up when there's more to either side
+  function railEdges() {
+    const r = $("#rail"), max = r.scrollWidth - r.clientWidth;
+    $("#railPrev").hidden = r.scrollLeft < 4; $("#railNext").hidden = r.scrollLeft > max - 4;
+  }
+  $("#rail").addEventListener("scroll", railEdges, { passive: true });
+  addEventListener("resize", railEdges);
+  for (const [id, d] of [["railPrev", -1], ["railNext", 1]])
+    $("#" + id).addEventListener("click", () => $("#rail").scrollBy({ left: d * $("#rail").clientWidth * .7, behavior: REDUCE ? "auto" : "smooth" }));
+  $("#rail").addEventListener("click", e => {
+    const b = e.target.closest(".brand"); if (!b) return;
+    if ("all" in b.dataset) { st.cat = "All"; st.brand = ""; }
+    else if (b.dataset.cat) st.cat = b.dataset.cat === st.cat ? "All" : b.dataset.cat;   // tapping the active chip again clears it
+    else st.brand = b.dataset.brand === st.brand ? "" : b.dataset.brand;
+    markFilters(); renderGrid(true);
   });
-  $("#size").addEventListener("change", e => { st.size = e.target.value; renderGrid(true); });
-  $("#sort").addEventListener("change", e => { st.sort = e.target.value; renderGrid(true); });
-  let qt; $("#search").addEventListener("input", e => { clearTimeout(qt); qt = setTimeout(() => { st.q = e.target.value.trim().toLowerCase(); renderGrid(); }, 120); });
+  function filterPanel(open) { $("#filters").classList.toggle("open", open); $("#filterBtn").setAttribute("aria-expanded", open); }
+  $("#filterBtn").addEventListener("click", () => filterPanel(!$("#filters").classList.contains("open")));
+  $("#size").addEventListener("change", e => { st.size = e.target.value; markFilters(); renderGrid(true); });
+  $("#sort").addEventListener("change", e => { st.sort = e.target.value; markFilters(); renderGrid(true); });
+  let qt; $("#search").addEventListener("input", e => { clearTimeout(qt); qt = setTimeout(() => { st.q = e.target.value.trim().toLowerCase(); markFilters(); renderGrid(); }, 120); });
+
+  // ---- featured piece: the one marked featured, else the priciest one you can buy. Steps aside for filters and search. ----
+  function featuredFor() {
+    if (st.brand || st.cat !== "All" || st.size || st.q) return null;
+    const pool = avail(st.side).filter(i => i.status === "available" && i.photos?.[0]);
+    const newest = (a, b) => (b.created_at || "").localeCompare(a.created_at || "");
+    return pool.filter(i => i.featured).sort(newest)[0] || pool.sort((a, b) => (+b.price || 0) - (+a.price || 0) || newest(a, b))[0] || null;
+  }
+  function renderFeat(fresh) {
+    const i = featuredFor(), el = $("#feat");
+    el.hidden = !i;
+    if (!i || (!fresh && el.firstElementChild?.dataset.id === String(i.id))) return i;
+    const mark = st.side === "all" ? `<span class="side-mark t${esc(i.side)}">${esc(i.side)}</span>` : "";
+    const photo = (p, alt) => `<img src="${esc(pic(p, "P7"))}" alt="${esc(alt)}" decoding="async" referrerpolicy="no-referrer">`;
+    const cut = cutFor(i);
+    el.innerHTML = `<article class="feat-card" data-id="${esc(i.id)}">
+      <div class="card-img${cut ? " cut" : ""}" style="--tilt:${cut ? 0 : -1}deg">${mark}${cut ? `<img src="${cut}" data-full="${esc(pic(i.photos[0], "P7"))}" alt="${esc(i.title)}" decoding="async">` : photo(i.photos[0], i.title)}</div>
+      ${i.photos[1] ? `<div class="card-img feat-2" style="--tilt:.8deg" aria-hidden="true">${photo(i.photos[1], "")}</div>` : ""}
+      <div class="feat-info">
+        <p class="feat-k">Featured piece</p>
+        <h2>${esc(i.title).replace(/\//g, "/<wbr>")}</h2>
+        ${i.size ? `<p class="feat-size">Size ${esc(i.size)}</p>` : ""}
+        <p class="feat-price">${money(i.price)}</p>
+        <button class="btn primary">See this piece</button>
+      </div></article>`;
+    return i;
+  }
+  // a cutout that can't load falls back to the normal photo
+  $("#store").addEventListener("error", e => {
+    const im = e.target; if (!im.dataset?.full) return;
+    im.closest(".card-img").classList.remove("cut"); im.referrerPolicy = "no-referrer"; im.src = im.dataset.full; delete im.dataset.full;
+  }, true);
+  // the popup opens on the real photo: start loading it as soon as someone reaches for a cutout card
+  const warmed = new Set();
+  $("#store").addEventListener("pointerover", e => {
+    const id = e.target.closest?.(".card, .feat-card")?.dataset.id, i = id && !warmed.has(id) && findItem(id);
+    if (i && cutFor(i)) { warmed.add(id); const im = new Image(); im.referrerPolicy = "no-referrer"; im.src = pic(i.photos[0], "P7"); }
+  }, { passive: true });
+  $("#feat").addEventListener("click", e => { const c = e.target.closest(".feat-card"); if (c) openItemNav(c.dataset.id, c); });
 
   function filtered() {
     let list = avail(st.side);
@@ -402,7 +483,7 @@
       list = list.filter(i => defs.some(b => (st.side === "all" ? i.side === b.side : true) && b.re.test(brandText(i))));
     }
     if (st.cat !== "All") list = list.filter(i => (i.category || "Other") === st.cat);
-    if (st.size) list = list.filter(i => (i.size || "").trim() === st.size);
+    if (st.size) list = list.filter(i => sizeGroups(i).includes(st.size));
     if (st.q) list = list.filter(i => `${i.title} ${i.brand} ${i.category} ${i.description}`.toLowerCase().includes(st.q));
     if (st.sort === "low") list.sort((a, b) => (+a.price || 0) - (+b.price || 0));
     else if (st.sort === "high") list.sort((a, b) => (+b.price || 0) - (+a.price || 0));
@@ -450,8 +531,8 @@
   }
 
   function cardHTML(i) {
-    const vintage = st.side === "508";
-    const tilt = vintage ? ((hash(i.id) % 5) - 2) * 0.45 : 0;
+    const vintage = st.side === "508", cut = cutFor(i);
+    const tilt = vintage && !cut ? ((hash(i.id) % 5) - 2) * 0.45 : 0;
     const badge = i.status === "hold" ? `<span class="badge hold">On hold</span>` : isNew(i) ? `<span class="badge">New</span>` : "";
     const mark = st.side === "all" ? (i.side === "732" ? `<span class="side-mark t732">732</span>` : `<span class="side-mark t508">508</span>`) : "";
     const alt = i.photos?.[1] ? `<img class="alt" src="${esc(pic(i.photos[1], "P6"))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : "";
@@ -459,8 +540,8 @@
     const drop = !REDUCE && i.status !== "hold" && isNew(i) && !dropSeen.has(String(i.id))
       ? `<div class="card-tag" aria-hidden="true" style="${tilt ? `transform:rotate(${tilt}deg)` : ""}"><b>just dropped</b><span>dualcoded · ${esc(i.side)}</span></div>` : "";
     return `<article class="card" data-id="${esc(i.id)}" tabindex="0">
-      <div class="card-img" style="--tilt:${tilt}deg">${badge}${mark}
-        <img src="${esc(pic(i.photos?.[0], "P6"))}" alt="${esc(i.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">${alt}${tape}<span class="shine" aria-hidden="true"></span><span class="sold-stamp" aria-hidden="true">SOLD</span></div>${drop}
+      <div class="card-img${cut ? " cut" : ""}" style="--tilt:${tilt}deg">${badge}${mark}
+        <img src="${cut || esc(pic(i.photos?.[0], "P6"))}"${cut ? ` data-full="${esc(pic(i.photos[0], "P6"))}"` : ""} alt="${esc(i.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">${alt}${tape}<span class="shine" aria-hidden="true"></span><span class="sold-stamp" aria-hidden="true">SOLD</span></div>${drop}
       <div class="card-info">
         <p class="card-brand">${esc(i.brand)}</p>
         <h3 class="card-title">${esc(i.title)}</h3>
@@ -534,19 +615,20 @@
       f2.el.remove(); target.style.visibility = "";
       target.querySelector("span")?.animate([{ transform: "translate(-50%,-50%) rotate(-10deg) scale(1.6)", opacity: 0 }, { transform: "translate(-50%,-50%) rotate(-10deg) scale(1)", opacity: 1 }], { duration: 260, easing: "cubic-bezier(.5,0,.3,1)" });
     }
-    $("#empty").hidden = grid.querySelectorAll(".card").length > 0;
+    $("#empty").hidden = grid.querySelectorAll(".card").length > 0 || !$("#feat").hidden;
   }
 
   const parked = new Map();   // cards filtered out by the morph, kept for reuse (cleared when the grid is rebuilt)
   function renderGrid(morph) {
-    const list = filtered(), grid = $("#grid"), empty = $("#empty");
-    empty.hidden = list.length > 0;
+    const feat = featuredFor(), list = filtered().filter(i => i !== feat), grid = $("#grid"), empty = $("#empty");
+    empty.hidden = list.length > 0 || !!feat;
     // nothing to show: a brand you're out of turns into an invitation to DM instead of a dead end
     const what = st.brand + (st.cat !== "All" ? " " + st.cat.toLowerCase() : "");
     empty.innerHTML = st.brand && !list.length
       ? `No ${esc(what)} right now. <a href="${DM_URL}" target="_blank" rel="noopener">DM us what you're looking for →</a> We find pieces all the time.`
       : `Nothing here right now. New pieces go up all the time, <a href="${DM_URL}" target="_blank" rel="noopener">DM us what you're looking for →</a>`;
     if (!morph || REDUCE || !grid.children.length) {
+      renderFeat(!morph);
       parked.clear();
       grid.innerHTML = list.map(cardHTML).join("");
       grid.querySelectorAll(".card").forEach(c => REDUCE ? c.classList.add("seen") : io.observe(c));
@@ -554,9 +636,10 @@
     }
     // ---- morph (filters): cards that stay glide to their new spot, leavers shrink away, arrivals pop in ----
     grid.querySelectorAll(".card.just-sold").forEach(c => { soldIO.unobserve(c); c.remove(); });   // temporary sold cards don't take part
-    const gb = grid.getBoundingClientRect();
     const old = new Map([...grid.querySelectorAll(".card")].filter(c => !c.classList.contains("leaving"))
       .map(c => [c.dataset.id, { el: c, r: c.getBoundingClientRect() }]));
+    renderFeat();   // may appear or step aside, which moves the grid: measure the grid after it
+    const gb = grid.getBoundingClientRect();
     const keep = new Set(list.map(i => String(i.id)));
     old.forEach(({ el, r }, id) => {
       if (keep.has(id)) return;
@@ -701,10 +784,13 @@
   // imgs: source <img>s (2nd = hover photo to fade out), base: the bigger rect the flyer is laid out at.
   // rot: the card's hover tilt at the start ({rx, ry, rz, s}); it eases out to flat over the flight.
   // The flight is built paused: call go() once the photos are decoded, so the first frames never stall.
-  function flight(imgs, from, to, base, z0, z1, dur, ease, rot) {
+  // cut: the card shows a cutout, so the real photo fades in on the way to the popup and out on the way home
+  //      ({ ci, photo, out }); the flyer has no card behind it.
+  function flight(imgs, from, to, base, z0, z1, dur, ease, rot, cut) {
     const W = base.width, H = base.height, N = 40, R = rot || { rx: 0, ry: 0, rz: 0, s: 1 };
     const f = document.createElement("div"); f.className = "flyer";
     Object.assign(f.style, { left: base.left + "px", top: base.top + "px", width: W + "px", height: H + "px" });
+    if (cut) { const cs = getComputedStyle(cut.ci); f.style.background = `${cs.backgroundImage} ${cs.backgroundColor}`; imgs = [...imgs, cut.photo?.naturalWidth ? cut.photo : null]; }
     const steps = [...Array(N + 1)].map((_, k) => {
       const e = ease(k / N), L = (a, b) => a + (b - a) * e;
       return { x: L(from.left, to.left), y: L(from.top, to.top), w: Math.max(1, L(from.width, to.width)), h: Math.max(1, L(from.height, to.height)), z: L(z0, z1), q: 1 - e };
@@ -720,7 +806,8 @@
       Object.assign(im.style, { position: "absolute", width: nw * s1 + "px", height: nh * s1 + "px", left: (W - nw * s1) / 2 + "px", top: (H - nh * s1) / 2 + "px", objectFit: "fill", transformOrigin: "50% 50%", willChange: "transform" });
       f.appendChild(im); pics.push(im);
       anims.push(im.animate(steps.map(s => { const c = Math.max(s.w / nw, s.h / nh) * s.z / s1; return { transform: `scale(${c * W / s.w},${c * H / s.h})` }; }), { duration: dur, fill: "both" }));
-      if (n) anims.push(im.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur * .35, easing: "ease-out", fill: "forwards" }));
+      if (cut && src === cut.photo) anims.push(im.animate(cut.out ? [{ opacity: 1 }, { opacity: 1, offset: .35 }, { opacity: 0, offset: .85 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1, offset: .5 }, { opacity: 1 }], { duration: dur, fill: "both" }));
+      else if (n) anims.push(im.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur * .35, easing: "ease-out", fill: "forwards" }));
     });
     anims.forEach(a => a.pause());
     f.style.visibility = "hidden";
@@ -752,7 +839,9 @@
     if (!from.width || !to.width || from.bottom < 0 || from.top > innerHeight) { mcard.style.opacity = ""; mcard.style.animation = ""; return; }
     flyFrom = card;
     const alt = ci.querySelector("img.alt"), altOn = alt && alt.complete && +getComputedStyle(alt).opacity > .5;
-    const f = flight([srcImg, altOn && alt], from, to, to, zoom, 1, 560, EASE_OUT, rot);
+    const cut = ci.classList.contains("cut") && { ci, photo: target };
+    if (cut) await Promise.race([target.decode().catch(() => {}), new Promise(r => setTimeout(r, 140))]);
+    const f = flight([srcImg, altOn && alt], from, to, to, zoom, 1, 560, EASE_OUT, rot, cut);
     target.decode().catch(() => {});   // the gallery photo decodes alongside the flight
     await f.ready;
     if (!modalOpen) { f.el.remove(); mcard.style.opacity = ""; return; }   // closed (e.g. Escape) before the photo was ready
@@ -782,7 +871,8 @@
     if (!photo || REDUCE) { done(); return false; }
     const from = photo.getBoundingClientRect(), { rect: to } = cardPhotoBox(ci);
     if (!to.width || to.bottom < 0 || to.top > innerHeight) { done(); return false; }
-    const f = flight([photo], from, to, from, 1, 1, 440, EASE_BACK);
+    const cut = ci.classList.contains("cut") && { ci, photo, out: true };
+    const f = flight([cut ? ci.querySelector("img:not(.alt)") : photo], from, to, from, 1, 1, 440, EASE_BACK, null, cut);
     await f.ready;
     f.go();
     $(".modal-card").style.visibility = "hidden";
@@ -811,6 +901,7 @@
     $("#mSide").innerHTML = `${esc(i.brand || "")}${i.brand ? " · " : ""}from <b>${esc(s?.owner || "")}</b>'s side (${esc(i.side)})`;
     $("#mTitle").textContent = i.title || "";
     $("#mPrice").textContent = i.status === "sold" ? "Sold" : money(i.price);
+    $("#bbPrice").textContent = money(i.price);
     $("#mOffer").hidden = i.status === "sold";
     const specs = [["Size", i.size], ["Condition", i.condition], ["Measurements", i.measurements], ["Status", i.status === "hold" ? "On hold" : ""]];
     $("#mSpecs").innerHTML = specs.filter(x => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
@@ -820,7 +911,7 @@
     else {
       if (i.status === "available" && (C.CARD_CHECKOUT || i.square_url)) {
         acts.push(delivHTML());
-        acts.push(`<button class="btn primary" data-card="${esc(i.id)}">Buy now<span class="btn-sub">Secure checkout by Square</span></button>`);
+        acts.push(`<button class="btn primary" data-card="${esc(i.id)}">Buy now<span class="btn-sub">Secure checkout by Square</span></button><p class="m-final">All sales final. Flaws are always shown in the photos.</p>`);
         if (!i.square_url) acts.push(cartBtnHTML(i));
       }
       // "Buy on Depop" (config DEPOP_BUY can turn it off)
@@ -835,6 +926,7 @@
       acts.push(`<p class="m-trust"><span><span class="m-stars" aria-hidden="true">★★★★★</span> <b>${r.toFixed(1)}</b> · ${esc(STATS.reviews)} reviews</span><span><b>${esc(soldOnline(STATS))}</b> sold online</span>${soldInPerson() ? `<span><b>${soldInPerson()}</b> in person</span>` : ""}${C.PROMISE[i.side] ? `<span>✓ ${esc(C.PROMISE[i.side])}</span>` : ""}</p>`);
     }
     $("#mActions").innerHTML = acts.join("");
+    showShip(); syncBar();
     itemMeter(i, false);
     if (st.side === "all" || view === "map") theme(i.side);
     const m = $("#modal");
@@ -898,6 +990,22 @@
         ["Hoodies", "Bottoms"].includes(i.category)) return S.medium;
     return S.small;
   }
+  // shipping for this piece on its own, next to its price
+  function showShip() {
+    const buyable = curItem?.status === "available", fee = buyable ? shippingFor(curItem) : 0;
+    const text = !buyable ? "" : isCampus() ? "Free campus delivery" : fee ? `+ ${money2(fee)} shipping` : "Free shipping";
+    $("#mShip").textContent = $("#bbShip").textContent = text;
+  }
+  // phones: the bottom bar presses the popup's own Buy now button and mirrors what it's doing
+  function syncBar() {
+    const main = $("#mActions [data-card]"), err = $("#mActions .m-cardmsg"), bar = $("#buyBar"), b = $("#bbBuy");
+    bar.hidden = !main; $("#modal").classList.toggle("has-bar", !!main);
+    if (!main) return;
+    b.disabled = main.disabled; b.textContent = main.disabled ? "Opening checkout…" : "Buy now";
+    $("#bbMsg").hidden = !err; $("#bbMsg").textContent = err ? err.textContent : "";
+  }
+  $("#bbBuy").addEventListener("click", () => $("#mActions [data-card]")?.click());
+  new MutationObserver(syncBar).observe($("#mActions"), { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
   const DOWN = "Card checkout is down right now: DM us on Instagram to buy.";
   // ids -> {url} (409 carries "unavailable": the pieces that sold meanwhile)
   async function checkout(ids) {
@@ -929,7 +1037,7 @@
     try { localStorage.setItem(DELIV_KEY, DELIVERY); } catch (e) {}
     const w = $("#mActions .deliv-wrap");
     if (w) w.outerHTML = delivHTML();
-    if (modalOpen && curItem) itemMeter(curItem, false);
+    if (modalOpen && curItem) { itemMeter(curItem, false); showShip(); }
     if (cartOpen) renderCart();
   }
   $("#mActions").addEventListener("click", async e => {
