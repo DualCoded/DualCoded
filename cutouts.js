@@ -1,3 +1,10 @@
+// The featured piece also shows its other side. Key: first 8 characters of the item id. Value: the photo the cutout
+// /cutouts/<id>-b.webp was made from, what it shows, and what the main photo shows.
+window.DC_OTHER_SIDE = {
+  "a210b882": ["5076560522_0879f019f7e24bfc9a3f94716c9a5796", "Back", "Front"],
+  "221b0764": ["5523398128_af104583707a4aac8c91890185e32575", "Front", "Back"],
+  "86d07d85": ["5523390152_3bb86019d05449d68dc6db50d3df4eb3", "Front", "Back"]
+};
 // Pieces with a cutout (no background) in /cutouts. Key: first 8 characters of the item id. Value: the main photo it was
 // made from, so if the main photo changes the site goes back to the normal photo until a new cutout is made.
 window.DC_CUTOUTS = {
@@ -26,5 +33,6 @@ window.DC_CUTOUTS = {
   "0fce3b6e": "5569861551_3a3fc4aec9c044deb496271fa9651d65",
   "37b22e58": "5569873557_0e7f876900504f7682497ac5c094fede",
   "eb519beb": "5569864879_f856ccf840454fe182579a222af9dcbd",
-  "d266c830": "5565011338_9f8d105660d649c081f0b6601f7bc177"
+  "d266c830": "5565011338_9f8d105660d649c081f0b6601f7bc177",
+  "c74035be": "5570638885_2d885e3eab63493bb5b56f248534e1ce"
 };

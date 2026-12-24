@@ -131,17 +131,14 @@ img { display: block; }
 .nc-red { position: absolute; inset: 0; z-index: 8; opacity: 0; background: #da1f26; will-change: transform;
   box-shadow: inset 0 -40px 40px -20px rgba(0,0,0,.35), 0 30px 60px rgba(0,0,0,.35); }
 .fb-box span { display: block; padding-right: .05em; color: #fff; font-family: var(--sans); font-weight: 900; font-style: italic; letter-spacing: -.035em; line-height: 1; }
-.fx-cem { position: absolute; display: block; will-change: transform; }
-.fx-cem img { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 1px 0 rgba(0,0,0,.6)); }
 .fx-banner { opacity: 0; transform: translate(-50%,-50%); position: absolute; z-index: 1000; left: 50%; top: 50%; width: min(88vw, 720px); filter: drop-shadow(0 8px 24px rgba(0,0,0,.85)); }
 .fx-banner svg { display: block; width: 100%; overflow: visible; }
 .fx-pile-floor { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: #2a2119; }
-.fx-garment { position: absolute; display: block; background: center / contain no-repeat; will-change: transform; }
 .fx-tag { opacity: 0; position: absolute; z-index: 100000; left: 50%; top: 50%; display: flex; flex-direction: column; align-items: center; padding: 14px 26px 10px; background: #e9dfbf; color: #1d1914; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
 .fx-tag::before { content: ""; position: absolute; top: -12px; left: 50%; width: 70px; height: 24px; transform: translateX(-50%) rotate(3deg); background: rgba(238, 228, 190, .75); }
 .fx-tag span { font-family: var(--type); font-size: 15px; letter-spacing: .08em; text-transform: uppercase; }
 .fx-tag b { font-family: var(--marker); font-weight: 400; font-size: 64px; line-height: 1; }
-.fx-door canvas, .fx-board canvas { display: block; width: 100%; height: 100%; }
+.fx-door canvas, .fx-board canvas { position: relative; display: block; width: 100%; height: 100%; }
 /* quick ones: box logo slam, tape rip (the others are canvas only) */
 .qs-red { position: absolute; inset: 0; background: #da1f26; will-change: transform, clip-path; }
 .qs-red .fb-box { opacity: 1; box-shadow: none; }
@@ -293,9 +290,13 @@ body[data-theme="508"] .brand.zero em { background: #cbbfa9; color: #6c6253; }
 
 /* featured piece */
 .feat { padding: 24px 28px 0; }
-.feat-card { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 28px; align-items: center; cursor: pointer; animation: up .7s var(--out) backwards; }
+.feat-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 36px; align-items: center; cursor: pointer; animation: up .7s var(--out) backwards; }
 body.fx-hold .feat-card { animation-play-state: paused; }
-.feat .card-img { width: clamp(220px, 23vw, 380px); }
+/* front and back side by side on a full-width band printed with the side's own art (--print, app.js) */
+.feat-stage { --fw: clamp(220px, 25vw, 420px); position: relative; }
+.feat-pair { position: relative; z-index: 1; display: flex; align-items: flex-end; justify-content: center; pointer-events: none; }
+.feat .card-img { flex: none; width: var(--fw); margin: calc(var(--fw) * -1.25 * var(--top, .08)) 0 calc(var(--fw) * -1.25 * var(--foot, .08)); pointer-events: auto; }
+.feat .card-img:not(.cut) { margin: 0; }
 .feat .side-mark { font-size: 20px; }
 .feat-info { padding: 0 8px 0 12px; }
 .feat-info p, .feat-info h2 { margin: 0; }
@@ -306,7 +307,10 @@ body.fx-hold .feat-card { animation-play-state: paused; }
 .feat-info .btn { width: auto; margin-top: 22px; padding: 15px 30px; }
 body[data-theme="508"] .feat-k, body[data-theme="508"] .feat-size { font-family: var(--type); font-weight: 400; }
 body[data-theme="508"] .feat-price { font-family: var(--marker); font-weight: 400; font-size: 38px; }
-@media (max-width: 1000px) { .feat-card { grid-template-columns: auto minmax(0, 1fr); } .feat-2 { display: none; } }
+/* 508: the details sit on their own sewn-on denim patch, clear of the seams */
+body[data-theme="508"] .feat-info { padding: 30px 34px; background: repeating-linear-gradient(118deg, rgba(255,255,255,.035) 0 1.5px, transparent 1.5px 4px), #22385a; outline: 2px dashed #d98a3d; outline-offset: -9px; box-shadow: 0 2px 5px rgba(8,16,32,.55); }
+body[data-theme="508"] .feat-info h2 { font-size: clamp(28px, 3.15vw, 54px); }
+@media (max-width: 1000px) { .feat-stage { --fw: 27vw; } }
 
 /* grid + cards */
 .grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 44px 24px; padding: 32px 28px 70px; }
@@ -330,7 +334,10 @@ body[data-theme="508"] .shine { display: none; }
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 -2.2 1.6'/%3E%3C/filter%3E%3Crect width='120' height='60' filter='url(%23n)'/%3E%3C/svg%3E"); }
 /* 732 and All: the title and filters stay black, the clothes lie on brushed silver (508 has its paper) */
 body:not([data-theme="508"]) :is(#feat, #grid, #empty) { --bg: #d3d5d7; --ink: #0b0b0b; --mute: #54575a; --line: #a5a8ab; --card: #c3c6c8; color: var(--ink); background: #d3d5d7; }
-body:not([data-theme="508"]) #feat { padding-bottom: 22px; background: linear-gradient(180deg, #a9acaf 0, #d9dbdc 90px, #d3d5d7 100%); }
+#feat { padding-top: 30px; padding-bottom: 34px; background: #34527b var(--print) center top / 900px 560px; }
+body:not([data-theme="508"]) #feat { --bg: #0a0a0a; --ink: #f4f4f3; --mute: #a9abad; background: #0a0a0a var(--print) center top / auto; }
+body:not([data-theme="508"]) #feat.pale { --bg: #f4f4f3; --ink: #0b0b0b; --mute: #54575a; background: #d3d5d7 var(--print) center top; }
+body[data-theme="508"] #feat { --bg: #1d1914; --ink: #f7f0dd; --mute: #e2dcc8; color: var(--ink); margin-bottom: 14px; }
 body:not([data-theme="508"]) #grid { background: linear-gradient(180deg, #d3d5d7, #c3c6c8 60%, #d3d5d7); }
 body:not([data-theme="508"]) #empty { margin: 0; }
 body:not([data-theme="508"]) #grid:empty { padding: 0; }
@@ -511,16 +518,20 @@ body[data-theme="508"] .m-trust, body[data-theme="508"] .m-offer { font-family: 
   .filters.open .filter-right { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; flex: 0 0 100%; padding: 12px 0 6px; }
   .filter-right input, .filter-right select { width: 100%; min-width: 0; max-width: none; height: 44px; font-size: 16px; }   /* 16px: iPhones zoom in on anything smaller */
   .filter-right input { grid-column: 1 / -1; }
-  .feat { padding: 14px 16px 0; }
-  .feat-card { grid-template-columns: 57% minmax(0, 1fr); gap: 14px; }
-  .feat .card-img { width: 100%; }
-  .feat-info { padding: 0; }
+  .feat { padding: 14px 16px 0; } #feat { padding-top: 16px; padding-bottom: 16px; }
+  .feat-card { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .feat-stage { --fw: min(45vw, 200px); }
+  .feat-info { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: center; padding: 0; }
+  body[data-theme="508"] .feat-info { padding: 11px 12px; column-gap: 8px; outline-width: 1.5px; outline-offset: -5px; }
+  body[data-theme="508"] .feat-info h2 { font-size: 18px; }
+  .feat-k { grid-column: 1; } .feat-info h2 { grid-column: 1; } .feat-info .feat-size { grid-column: 1; }
+  .feat-info .feat-price { grid-column: 2; grid-row: 1 / span 2; text-align: right; } .feat-info .btn { grid-column: 2; grid-row: 3; }
   .feat-k { font-size: 12px; }
-  .feat-info h2 { margin-top: 6px; font-size: 21px; line-height: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+  .feat-info h2 { margin-top: 3px; font-size: 20px; line-height: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .feat-info .feat-size { margin-top: 8px; font-size: 13px; }
   .feat-info .feat-price { margin-top: 2px; font-size: 22px; }
   body[data-theme="508"] .feat-price { font-size: 26px; }
-  .feat-info .btn { width: 100%; margin-top: 12px; padding: 13px 6px; font-size: 14px; }
+  .feat-info .btn { width: auto; margin-top: 4px; padding: 11px 14px; font-size: 14px; }
   .grid { grid-template-columns: 1fr 1fr; gap: 30px 12px; padding: 16px 16px 50px; }
   body[data-theme="508"] .grid { gap: 34px 14px; }
   .card-title { font-size: 13px; }

@@ -33,6 +33,17 @@
     });
   }
 
+  // cubic-bezier as a function, for scenes drawn on a canvas
+  const bez = (x1, y1, x2, y2) => t => {
+    if (t <= 0) return 0; if (t >= 1) return 1;
+    let lo = 0, hi = 1, s = t;
+    for (let k = 0; k < 14; k++) { s = (lo + hi) / 2; const x = 3 * (1 - s) * (1 - s) * s * x1 + 3 * (1 - s) * s * s * x2 + s * s * s; if (x < t) lo = s; else hi = s; }
+    return 3 * (1 - s) * (1 - s) * s * y1 + 3 * (1 - s) * s * s * y2 + s * s * s;
+  };
+  const mix = (a, b, t) => a + (b - a) * t;
+  // calls step(now) every frame until it returns false; resolves then
+  const frames = step => new Promise(res => { const f = now => step(now) === false ? res() : requestAnimationFrame(f); requestAnimationFrame(f); });
+
   // ================== 732 · COLOR CROSS WALL ==================
   // Heraldic "cross fleury" (flared arms, three-petal ends, long bottom arm) in flat print colors: [fill, outline]
   const CEM = {
@@ -70,80 +81,98 @@
         <textPath href="#bnArc" startOffset="50%">${text}</textPath></text></svg>`;
   }
 
-  function paint(el, name) { el.src = CEM_URI[name] || CEM_URI.white; }
+  // The crosses as bitmaps, made while the browser is idle. The whole wall is drawn on one canvas: a couple of hundred
+  // crosses as separate elements (two images and a shadow each) is too much for a phone or a big screen.
+  const CEM_BMP = {};
+  async function castCrosses() {
+    const w = innerWidth < 760 ? 120 : 190, k = Math.min(2, devicePixelRatio || 1) * 1.1, pw = Math.round(w * k), ph = Math.round(w * CROSS_RATIO * k);
+    for (const n of CEM_NAMES) {
+      const im = new Image();
+      im.src = "data:image/svg+xml," + encodeURIComponent(cemSVG(n).replace("<svg ", `<svg width="${pw}" height="${ph}" `));
+      await im.decode();
+      const cv = document.createElement("canvas"), g = cv.getContext("2d"); cv.width = pw; cv.height = ph;
+      g.shadowColor = "rgba(0,0,0,.6)"; g.shadowOffsetY = k; g.drawImage(im, 0, 0, pw, ph);
+      CEM_BMP[n] = cv;
+    }
+  }
+  let crossesReady = null;
+  if (!REDUCE) (window.requestIdleCallback || (f => setTimeout(f, 900)))(() => { crossesReady = castCrosses().catch(() => {}); });
 
-  async function cluster(swap, label) {
-    const W = innerWidth, H = innerHeight;
-    const root = layer("fx-cluster");
+  async function cluster(swap, label, side, fromMap) {
+    if (!CEM_BMP.white) await Promise.race([crossesReady = crossesReady || castCrosses().catch(() => {}), sleep(400)]);
+    if (CEM_NAMES.some(n => !CEM_BMP[n])) return door(swap, "732", fromMap);
+    const { W, H, root, g, clear } = board();
+    root.classList.add("fx-cluster");
     const back = document.createElement("div");
     back.className = "fx-cluster-back";
-    root.appendChild(back);
+    root.prepend(back);
     const cw = W < 760 ? 120 : 190, ch = cw * CROSS_RATIO;
     const sx = cw * .72, sy = ch * .5;
     const cx = W / 2, cy = H / 2;
     const items = [];
     const rowsUp = Math.ceil(cy / sy) + 2, colsSide = Math.ceil(cx / sx) + 2;
-    const frag = document.createDocumentFragment();
     for (let r = -rowsUp; r <= rowsUp; r++) {
       for (let c = -colsSide; c <= colsSide; c++) {
         const x = cx + c * sx + (Math.abs(r) % 2) * sx / 2, y = cy + r * sy;
         if (x < -cw * .6 || x > W + cw * .6 || y < -ch * .4 || y > H + ch * .7) continue;
         const d = Math.abs(x - cx) / sx + Math.abs(y - cy) / sy;      // diamond distance, like the print
-        const color = CEM_NAMES[(Math.random() * CEM_NAMES.length) | 0];
-        // each cross is a pair: its color, plus the next color stacked on top for the wave (an opacity
-        // crossfade on the GPU, instead of swapping image sources mid-animation, which stutters)
-        const wrap = document.createElement("div");
-        wrap.className = "fx-cem";
-        wrap.style.cssText = `width:${cw}px;height:${ch}px;left:${x - cw / 2}px;top:${y - ch * CROSS_CY}px;z-index:${(Math.random() * 500) | 0}`;
-        const a = document.createElement("img"), b = document.createElement("img");
-        a.alt = b.alt = "";
-        paint(a, color); paint(b, CEM_NAMES[(CEM_NAMES.indexOf(color) + 1) % CEM_NAMES.length]);
-        b.style.opacity = 0;
-        wrap.append(a, b);
-        items.push({ im: wrap, next: b, d, delay: d * 40, rot: rnd(-5, 5) });
-        frag.appendChild(wrap);
+        const color = (Math.random() * CEM_NAMES.length) | 0;
+        // each cross has its color, plus the next one, which fades in on top as the wave passes
+        items.push({ x, y: y + ch * (.5 - CROSS_CY), a: CEM_BMP[CEM_NAMES[color]], b: CEM_BMP[CEM_NAMES[(color + 1) % CEM_NAMES.length]], d, rot: rnd(-5, 5), z: Math.random() });
       }
     }
-    root.appendChild(frag);
+    items.sort((p, q) => p.z - q.z);
+    const far = Math.max(...items.map(i => i.d));
     const banner = document.createElement("div");
     banner.className = "fx-banner";
     banner.innerHTML = bannerSVG("Dualcoded");
     root.appendChild(banner);
 
-    const OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
+    const OUT = "cubic-bezier(0.23, 1, 0.32, 1)", out = bez(.23, 1, .32, 1), stamp = bez(.2, .8, .25, 1), RAD = Math.PI / 180;
+    let t0 = 0, wave = 0, leave = 0;
+    const put = (im, it, scale, rot, alpha) => {
+      if (alpha <= .004) return;
+      g.save(); g.globalAlpha = alpha; g.translate(it.x, it.y); g.rotate(rot * RAD); g.scale(scale, scale); g.drawImage(im, -cw / 2, -ch / 2, cw, ch); g.restore();
+    };
+    const draw = now => {
+      clear();
+      for (const it of items) {
+        if (leave) {   // falls away, center first
+          const p = out(Math.min(1, Math.max(0, (now - leave - 40 - it.d * 28) / 360)));
+          put(it.b, it, mix(1, .7, p), it.rot + 24 * p, 1 - p);
+        } else if (wave) {   // the color wave: a small bump while the next color fades in
+          const at = now - wave - 80 - it.d * 24, p = out(Math.min(1, Math.max(0, at / 300))), f = out(Math.min(1, Math.max(0, at / 180)));
+          const k = p < .35 ? mix(1, 1.08, p / .35) : mix(1.08, 1, (p - .35) / .65);
+          if (f < 1) put(it.a, it, k, it.rot, 1);
+          put(it.b, it, k, it.rot, f);
+        } else {   // stamped on: drops in a little large and settles, like a print hitting fabric
+          const p = stamp(Math.min(1, Math.max(0, (now - t0 - it.d * 40) / 440)));
+          if (p < .62) { const q = p / .62; put(it.a, it, mix(1.6, .94, q), it.rot + mix(-18, 2, q), q); }
+          else { const q = (p - .62) / .38; put(it.a, it, mix(.94, 1, q), it.rot + mix(2, 0, q), 1); }
+        }
+      }
+    };
+    const run = until => frames(now => { t0 = t0 || now; draw(now); return now < until(); });
+
     back.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: OUT, fill: "both" });
-    // 1) crosses stamp down onto the wall, spreading from the center as a diamond: each drops in a
-    //    little large and settles, like a print hitting fabric (never grows out of nothing)
-    const ins = items.map(it => it.im.animate([
-      { transform: `scale(1.6) rotate(${it.rot - 18}deg)`, opacity: 0 },
-      { transform: `scale(.94) rotate(${it.rot + 2}deg)`, opacity: 1, offset: .62 },
-      { transform: `scale(1) rotate(${it.rot}deg)`, opacity: 1 }],
-      { duration: 440, delay: it.delay, easing: "cubic-bezier(.2,.8,.25,1)", fill: "both" }));
-    await Promise.all(ins.map(done));
-    // 2) banner unfurls from its center, color wave rolls out through the wall (scheduled on the
-    //    animation clock, not timers, so the wave front stays even)
+    // 1) crosses stamp down onto the wall, spreading from the center as a diamond
+    await run(() => t0 + far * 40 + 450);
+    // 2) banner unfurls from its center, color wave rolls out through the wall
     banner.animate([{ transform: "translate(-50%,-50%) scaleX(.25)", opacity: 0 },
                     { transform: "translate(-50%,-50%) scaleX(1.04)", opacity: 1, offset: .7 },
                     { transform: "translate(-50%,-50%) scaleX(1)", opacity: 1 }],
       { duration: 500, easing: "cubic-bezier(.2,.9,.25,1)", fill: "both" });
-    items.forEach(it => {
-      const delay = 80 + it.d * 24;
-      it.next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, delay, easing: OUT, fill: "both" });
-      it.im.animate([{ transform: `scale(1) rotate(${it.rot}deg)` }, { transform: `scale(1.08) rotate(${it.rot}deg)`, offset: .35 }, { transform: `scale(1) rotate(${it.rot}deg)` }],
-        { duration: 300, delay, easing: OUT, composite: "replace" });
-    });
-    await sleep(720);
+    wave = performance.now();
+    await run(() => wave + Math.min(700, 80 + far * 24 + 310));
+    await sleep(Math.max(0, wave + 720 - performance.now()));
     swap();
     await sleep(80);
     // 3) out: banner lifts off, crosses fall away center-first so the store opens from the middle
     banner.animate([{ transform: "translate(-50%,-50%) scale(1)", opacity: 1 }, { transform: "translate(-50%,-50%) scale(1.15)", opacity: 0 }],
       { duration: 240, easing: OUT, fill: "forwards" });
-    const outs = items.map(it => it.im.animate([
-      { transform: `scale(1) rotate(${it.rot}deg)`, opacity: 1 },
-      { transform: `scale(.7) rotate(${it.rot + 24}deg)`, opacity: 0 }],
-      { duration: 360, delay: 40 + it.d * 28, easing: OUT, fill: "forwards" }));
     back.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, delay: 150, easing: OUT, fill: "forwards" });
-    await Promise.all(outs.map(done));
+    leave = performance.now();
+    await run(() => leave + 40 + far * 28 + 370);
     root.remove();
   }
 
@@ -411,47 +440,53 @@
     const body = GARMENTS[kind](kind === "jeans" ? ["#3e5878", "#5f7fa6", "#2e3f57", "#7d98ba", "#2b2a28"][(Math.random() * 5) | 0] : c, decor(kind));
     return `<svg xmlns="http://www.w3.org/2000/svg" ${size} viewBox="0 0 100 100"><g style="filter:drop-shadow(0 2px 1.5px rgba(0,0,0,.45))">${body}</g></svg>`;
   }
-  const garment = () => svgURI(garmentSVG());
 
-  async function pile(swap, label) {
-    const W = innerWidth, H = innerHeight;
-    const root = layer("fx-pile");
+  async function pile(swap, label, side, fromMap) {
+    if (!stocked()) await sleep(350);
+    if (!stocked()) return door(swap, "508", fromMap);
+    const { W, H, root, g, clear } = board();
+    root.classList.add("fx-pile");
     const floor = document.createElement("div");
     floor.className = "fx-pile-floor";
-    root.appendChild(floor);
-    const s = Math.max(W, H) * (W < 760 ? .3 : .24);
+    root.prepend(floor);
+    const s = Math.max(W, H) * (W < 760 ? .3 : .24), RAD = Math.PI / 180;
     const pieces = [];
     let r = 0;
     for (let y = H - s * .32; y > -s * .55; y -= s * .42, r++) {
       for (let x = -s * .35 + (r % 2) * s * .25; x < W + s * .1; x += s * .5) {
-        const el = document.createElement("i");
-        el.className = "fx-garment";
-        const sz = s * rnd(.9, 1.2);
-        el.style.cssText = `width:${sz}px;height:${sz}px;left:${x + rnd(-s * .12, s * .12) - sz / 2 + s * .25}px;top:${y + rnd(-s * .1, s * .1) - sz / 2}px;background-image:${garment()};z-index:${r * 100 + ((Math.random() * 90) | 0)}`;
-        pieces.push({ el, r, rot: rnd(-40, 40), drop: H + sz });
-        root.appendChild(el);
+        const sz = s * rnd(.9, 1.2), rot = rnd(-40, 40), cy = y + rnd(-s * .1, s * .1);
+        pieces.push({ im: anyGarment(), sz, r, rot, x: x + rnd(-s * .12, s * .12) + s * .25, y: cy, z: r * 100 + Math.random() * 90,
+          from: -(cy - sz / 2 + s * 1.4) - rnd(0, H * .25), spin: rot + rnd(-160, 160), inDur: rnd(500, 660), inAt: r * 80 + rnd(0, 140),
+          to: H + sz + rnd(0, 200), turn: rot + rnd(-120, 120), outDur: rnd(540, 700), outAt: rnd(0, 90) });
       }
     }
     const rows = r;
+    pieces.sort((p, q) => p.z - q.z);
     const tag = document.createElement("div");
     tag.className = "fx-tag";
     tag.innerHTML = `<span>${label || "Vintage / Y2K"}</span><b>508</b>`;
     root.appendChild(tag);
 
+    const fall = bez(.55, 0, .85, .4), drop = bez(.6, 0, .9, .6), soft = bez(0, 0, .58, 1);
+    const put = (p, dy, rot, sy) => {
+      if (p.y + dy < -p.sz || p.y + dy > H + p.sz) return;
+      g.save(); g.translate(p.x, p.y + dy); g.rotate(rot * RAD); g.scale(1, sy); g.drawImage(p.im, -p.sz / 2, -p.sz / 2, p.sz, p.sz); g.restore();
+    };
     floor.animate([{ transform: "translateY(100%)" }, { transform: "translateY(0)" }],
       { duration: 320 + rows * 95, delay: 60, easing: "cubic-bezier(.3,0,.3,1)", fill: "both" });
     // 1) fall in, bottom rows first; each piece lands, squashes a little, settles
-    const ins = pieces.map(p => {
-      const startY = -(p.el.offsetTop + s * 1.4) - rnd(0, H * .25);
-      const spin = p.rot + rnd(-160, 160);
-      return p.el.animate([
-        { transform: `translateY(${startY}px) rotate(${spin}deg)` },
-        { transform: `translateY(6px) rotate(${p.rot}deg) scaleY(.92)`, offset: .78, easing: "ease-out" },
-        { transform: `translateY(-4px) rotate(${p.rot}deg) scaleY(1.02)`, offset: .9 },
-        { transform: `translateY(0) rotate(${p.rot}deg)` }],
-        { duration: rnd(500, 660), delay: p.r * 80 + rnd(0, 140), easing: "cubic-bezier(.55,0,.85,.4)", fill: "both" });
+    const landed = Math.max(...pieces.map(p => p.inAt + p.inDur)) + 10;
+    let t0 = 0;
+    await frames(now => {
+      t0 = t0 || now; clear();
+      for (const p of pieces) {
+        const t = fall(Math.min(1, Math.max(0, (now - t0 - p.inAt) / p.inDur)));
+        if (t < .78) { const q = t / .78; put(p, mix(p.from, 6, q), mix(p.spin, p.rot, q), mix(1, .92, q)); }
+        else if (t < .9) { const q = soft((t - .78) / .12); put(p, mix(6, -4, q), p.rot, mix(.92, 1.02, q)); }
+        else { const q = (t - .9) / .1; put(p, mix(-4, 0, q), p.rot, mix(1.02, 1, q)); }
+      }
+      return now - t0 < landed;
     });
-    await Promise.all(ins.map(done));
     tag.animate([{ transform: "translate(-50%,-50%) rotate(-14deg) scale(1.6)", opacity: 0 },
                  { transform: "translate(-50%,-50%) rotate(-5deg) scale(.96)", opacity: 1, offset: .7 },
                  { transform: "translate(-50%,-50%) rotate(-6deg) scale(1)", opacity: 1 }],
@@ -462,13 +497,15 @@
     // 2) the pile gives way: top rows tumble first, everything drops off the bottom
     tag.animate([{ opacity: 1, transform: "translate(-50%,-50%) rotate(-6deg) scale(1)" }, { opacity: 0, transform: "translate(-50%,60%) rotate(8deg) scale(.96)" }],
       { duration: 320, easing: "cubic-bezier(.55,0,.85,.4)", fill: "forwards" });   // falls with the pile
-    const outs = pieces.map(p => p.el.animate([
-      { transform: `translateY(0) rotate(${p.rot}deg)` },
-      { transform: `translateY(${p.drop + rnd(0, 200)}px) rotate(${p.rot + rnd(-120, 120)}deg)` }],
-      { duration: rnd(540, 700), delay: (rows - p.r) * 35 + rnd(0, 90), easing: "cubic-bezier(.6,0,.9,.6)", fill: "forwards" }));
     floor.animate([{ transform: "translateY(0)" }, { transform: "translateY(100%)" }],
       { duration: 600, delay: 260, easing: "cubic-bezier(.6,0,.9,.6)", fill: "forwards" });
-    await Promise.all(outs.map(done));
+    const gone = Math.max(860, ...pieces.map(p => (rows - p.r) * 35 + p.outAt + p.outDur));
+    let t1 = 0;
+    await frames(now => {
+      t1 = t1 || now; clear();
+      for (const p of pieces) { const t = drop(Math.min(1, Math.max(0, (now - t1 - (rows - p.r) * 35 - p.outAt) / p.outDur))); put(p, p.to * t, mix(p.rot, p.turn, t), 1); }
+      return now - t1 < gone;
+    });
     root.remove();
   }
 
@@ -523,8 +560,8 @@
   // Garments drawn to bitmaps while the browser is idle, so the quick 508 ones never wait on an image
   const STOCK = [];
   async function stockUp() {
-    const px = innerWidth < 760 ? 320 : 448;
-    for (let i = 0; i < 12; i++) {
+    const px = innerWidth < 760 ? 384 : 640;
+    for (let i = 0; i < 16; i++) {
       const im = new Image();
       im.src = "data:image/svg+xml," + encodeURIComponent(garmentSVG(`width="${px}" height="${px}"`));
       await im.decode();
@@ -714,5 +751,10 @@
   const _play = (side, name, swap, fromMap) => REDUCE || running ? swap()
     : perform((FULL[side] || {})[name] || (QUICK[side] || {})[name] || racks, swap, "", side, fromMap);
 
-  window.DCFX = { run, isRepeat, whenRevealed, _play, _nightcity: nightcity, _tag: tag, cemURI: n => CEM_URI[n] || CEM_URI.white, CEM, CEM_NAMES, CROSS_RATIO };
+  // faint crosses for the band behind the featured piece on 732 and All
+  function printURI(fill, line) {
+    const x = `<g fill="${fill}" stroke="${line}" stroke-width="1.5" stroke-linejoin="round">${ARMS.map(([L, r]) => `<path d="${arm(L)}" transform="rotate(${r})"/>`).join("")}</g><circle r="8.2" fill="${fill}" stroke="${line}" stroke-width="1.5"/>`;
+    return svgURI(`<svg xmlns="http://www.w3.org/2000/svg" width="116" height="152" viewBox="0 0 116 152"><g transform="translate(29 34) scale(.72)">${x}</g><g transform="translate(87 110) scale(.72)">${x}</g></svg>`);
+  }
+  window.DCFX = { printURI, run, isRepeat, whenRevealed, _play, _nightcity: nightcity, _tag: tag, cemURI: n => CEM_URI[n] || CEM_URI.white, CEM, CEM_NAMES, CROSS_RATIO };
 })();

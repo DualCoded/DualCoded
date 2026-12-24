@@ -56,12 +56,15 @@ window.DC_CONFIG = {
       ["Gallery Dept", "gallery dept", 1], ["Concert tees", "tour|concert|merch", 1],
       ["Yeezy", "yeezy|yzy"], ["Opium", "carti|opium|ken carson|osamason|destroy lonely"], ["Off-White", "off-?white"],
       ["Denim Tears", "denim tears"], ["Nike", "nike|jordan"], ["Golf Wang", "golf wang|golf le fleur|tyler"],
+      ["The Weeknd", "weeknd|weekend xo|\\bxoxo\\b"],
     ],
     "508": [
-      ["Carhartt", "carhartt", 1], ["Vintage", "vintage", 1], ["Y2K", "y2k|ed hardy", 1], ["Workwear", "carhartt|dickies|workwear|wilsons", 1],
+      ["Carhartt", "carhartt", 1], ["Reworked", "rework|upcycl"], ["Vintage", "vintage", 1], ["Y2K", "y2k|ed hardy", 1], ["Workwear", "carhartt|dickies|workwear|wilsons", 1],
       ["College", "university|college|yale|ucla|tufts|lehigh"], ["Harley-Davidson", "harley"], ["Ralph Lauren", "ralph lauren|polo"],
       ["Leather", "leather"], ["Champion", "champion"], ["Columbia", "columbia"],
     ],
   },
+  // photos the shop never shows (part of the photo's address)
+  HIDE_PHOTOS: ["5242542927_9631c1d4c3be4bbcb5ec205d654ee081"],   // Stüssy jacket: a screenshot with "Similar Listings"
   PROMISE: { "732": "Authenticity guaranteed", "508": "Flaws always shown" },
 };

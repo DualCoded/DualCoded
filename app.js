@@ -52,6 +52,12 @@
 
   function theme(t) { document.body.dataset.theme = t; }
 
+  // the featured piece's other side (cutouts.js): { src, full, name, main }, or null
+  const otherSide = i => {
+    const k = String(i.id).slice(0, 8), o = cutFor(i) && window.DC_OTHER_SIDE?.[k], full = o && i.photos.find(p => p.includes(o[0]));
+    return full ? { src: `cutouts/${k}-b.webp`, full, name: o[1], main: o[2] } : null;
+  };
+
   // ======================= MAP =======================
   function buildMap() {
     const svg = d3.select("#map");
@@ -87,7 +93,9 @@
     function render() {
       gWater.attr("x", -W * 10).attr("y", -H * 10).attr("width", W * 21).attr("height", H * 21);
       if (states) {
-        gStates.selectAll("path").data(states, d => d.id).join("path")
+        // only the states near the screen: the zoom redraws every one of them, each frame
+        const near = states.filter(d => { const [[x0, y0], [x1, y1]] = path.bounds(d); return x1 > -W * .15 && x0 < W * 1.15 && y1 > -H * .15 && y0 < H * 1.15; });
+        gStates.selectAll("path").data(near, d => d.id).join("path")
           .attr("class", d => "state" + (d.id === "25" || d.id === "34" ? " home" : "")).attr("d", path);
         gNames.selectAll("text").data(states.filter(d => NAMES[d.id] && !(mobile && d.id !== "34" && d.id !== "25")), d => d.id)
           .join("text").attr("class", "state-name").text(d => NAMES[d.id])
@@ -205,25 +213,76 @@
       polaLayer.querySelectorAll(".pola-label").forEach(el => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: delay + 700, fill: "backwards" }));
     }
 
+    // Labels and pings step out of the picture while the camera moves: laying out text again at every zoom step is what
+    // made the zoom stutter. They fade first, then leave the drawing until the camera is back.
+    const soft = () => [gMarkers.selectAll(".lbl"), gMarkers.selectAll(".rings"), gCities, gRoute, gNames];
+    let away = 0, cam = null;
+    // The camera move itself is drawn on one canvas under the (then empty) SVG: zooming the SVG made the browser lay out
+    // every state outline again on each frame.
+    const pinImg = new Image(); pinImg.src = DCFX.cemURI("white");
+    const solid = () => [gWater, gStates, gMarkers.selectAll(".pin")];
+    function camera(side, from, to, dur, ease) {
+      const cv = cam?.cv || document.createElement("canvas"), g = cv.getContext("2d"), k = Math.min(2, devicePixelRatio || 1);
+      cam?.stop();
+      cv.width = Math.round(W * k); cv.height = Math.round(H * k);
+      cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
+      const [x, y] = proj([SIDES[side].lon, SIDES[side].lat]);
+      const COL = { "732": ["#222", "#9a9a9a"], "508": ["#2a1d12", "#c8742a"] }, HOME = { "34": "732", "25": "508" };
+      const shapes = gStates.selectAll("path").data().map(d => {
+        const h = HOME[d.id];
+        return { p: new Path2D(path(d)), top: h ? 1 : 0, c: h === side ? COL[h] : h ? ["#191919", "#3a3a3a"] : ["#151515", "#2f2f2f"] };
+      }).sort((a, b) => a.top - b.top);
+      const pins = ["732", "508"].map(s => [s, proj([SIDES[s].lon, SIDES[s].lat])]);
+      const flag = new Path2D("M9,13 L-9,13 L-9,-9 L0,-16 L9,-9 Z");
+      const draw = t => {
+        const z = from + (to - from) * t, f = (z - 1) / 6;   // f: 0 = whole map, 1 = on the pin
+        const tx = (W / 2 - 7 * x) * f, ty = (H / 2 - 7 * y) * f;
+        g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#0b0b0b"; g.fillRect(0, 0, cv.width, cv.height);
+        g.setTransform(k * z, 0, 0, k * z, k * tx, k * ty); g.lineWidth = .8 / z;
+        for (const s of shapes) { g.fillStyle = s.c[0]; g.strokeStyle = s.c[1]; g.fill(s.p); g.stroke(s.p); }
+        for (const [s, [px, py]] of pins) {
+          g.save(); g.translate(px, py);
+          if (s === "732") { if (pinImg.complete && pinImg.naturalWidth) g.drawImage(pinImg, -14, -14, 28, 37); }
+          else {
+            g.fillStyle = "#e9dfbf"; g.strokeStyle = "#1d1914"; g.lineWidth = 1; g.fill(flag); g.stroke(flag);
+            g.fillStyle = "#0b0b0b"; g.beginPath(); g.arc(0, 8, 2.2, 0, 7); g.fill();
+            g.fillStyle = "#1d1914"; g.font = '9px "Permanent Marker"'; g.textAlign = "center"; g.fillText("$", 0, 1);
+          }
+          g.restore();
+        }
+      };
+      let on = true;
+      cam = { cv, stop: () => { on = false; } };
+      draw(0);
+      if (!cv.isConnected) svg.node().before(cv);
+      solid().forEach(s => s.style("visibility", "hidden"));
+      return new Promise(res => {
+        let t0 = 0;
+        const f = now => { t0 = t0 || now; const t = Math.min(1, (now - t0) / dur); if (!on) return res(); draw(ease(t)); t < 1 ? requestAnimationFrame(f) : res(); };
+        requestAnimationFrame(f);
+      });
+    }
+    function cameraOff() { solid().forEach(s => s.style("visibility", null)); if (cam) { cam.stop(); cam.cv.remove(); cam = null; } }
+
     async function zoomIn(side) {
       hover(null);
-      const [x, y] = proj([SIDES[side].lon, SIDES[side].lat]);
-      [gMarkers.selectAll(".lbl"), gMarkers.selectAll(".rings"), gCities, gRoute, gNames].forEach(s => s.transition().duration(280).style("opacity", 0));
+      soft().forEach(s => s.transition().duration(REDUCE ? 280 : 130).style("opacity", 0));
+      clearTimeout(away); if (!REDUCE) away = setTimeout(() => soft().forEach(s => s.style("display", "none")), 140);
       gStates.selectAll("path").classed("hot-508", d => side === "508" && d.id === "25").classed("hot-732", d => side === "732" && d.id === "34");
       if (REDUCE) return;
-      await world.transition().duration(720).ease(d3.easeCubicInOut)
-        .attr("transform", `translate(${W / 2},${H / 2}) scale(7) translate(${-x},${-y})`).end().catch(() => {});
+      await camera(side, 1, 7, 720, d3.easeCubicInOut);
     }
 
     async function zoomOut(fromSide) {
       layout();
       gStates.selectAll("path").classed("hot-508", false).classed("hot-732", false);
+      clearTimeout(away);
       if (SIDES[fromSide] && !REDUCE) {
-        const [x, y] = proj([SIDES[fromSide].lon, SIDES[fromSide].lat]);
-        world.interrupt().attr("transform", `translate(${W / 2},${H / 2}) scale(7) translate(${-x},${-y})`);
-        await world.transition().duration(800).ease(d3.easeCubicOut).attr("transform", "translate(0,0) scale(1)").end().catch(() => {});
-      } else world.interrupt().attr("transform", "translate(0,0) scale(1)");
-      [gMarkers.selectAll(".lbl"), gMarkers.selectAll(".rings"), gCities, gRoute, gNames].forEach(s => s.transition().duration(400).style("opacity", 1));
+        soft().forEach(s => s.interrupt().style("opacity", 0).style("display", "none"));
+        await camera(fromSide, 7, 1, 800, d3.easeCubicOut);
+      }
+      cameraOff();
+      soft().forEach(s => s.style("display", null).transition().duration(400).style("opacity", 1));
       justIn(100);
     }
 
@@ -291,15 +350,17 @@
   const BRANDS = Object.fromEntries(Object.entries(C.BRANDS || {}).map(([s, list]) =>
     [s, list.map(([name, pat, always]) => ({ name, re: new RegExp(pat, "i"), always: !!always, side: s }))]));
   const brandText = i => `${i.brand || ""} ${i.title || ""}`;
+  // the brand chips a piece falls under: the set ones for its side (config.js), or else its own brand, so every piece has one
+  function chipsOf(i) {
+    const own = String(i.brand || "").trim(), set = (BRANDS[i.side] || []).filter(b => b.re.test(brandText(i))).map(b => b.name);
+    return set.length ? set : [own || "Unbranded"];
+  }
   function brandsFor(side) {
-    const pool = avail(side), defs = side === "all" ? [...(BRANDS["732"] || []), ...(BRANDS["508"] || [])] : (BRANDS[side] || []);
-    const seen = new Set(), out = [];
-    for (const b of defs) {
-      if (seen.has(b.name)) continue; seen.add(b.name);
-      const n = pool.filter(i => (side === "all" ? i.side === b.side : true) && b.re.test(brandText(i))).length;
-      if (n || (b.always && side !== "all")) out.push({ ...b, n });
-    }
-    return out.sort((a, b) => (b.n > 0) - (a.n > 0));   // in stock first, the ones at 0 go last
+    const n = new Map(), defs = side === "all" ? [...(BRANDS["732"] || []), ...(BRANDS["508"] || [])] : (BRANDS[side] || []);
+    defs.forEach(b => { if (b.always && side !== "all") n.set(b.name, 0); });
+    avail(side).forEach(i => chipsOf(i).forEach(c => n.set(c, (n.get(c) || 0) + 1)));
+    const at = name => { const k = defs.findIndex(b => b.name === name); return k < 0 ? 999 : k; };
+    return [...n].map(([name, n]) => ({ name, n })).sort((a, b) => (b.n > 0) - (a.n > 0) || at(a.name) - at(b.name) || b.n - a.n);   // in stock first, the ones at 0 go last
   }
   const promise = side => side === "all" ? `${C.PROMISE["732"]} · ${C.PROMISE["508"].toLowerCase()}` : C.PROMISE[side];
 
@@ -314,6 +375,18 @@
         <div class="ht"><h1 class="hero-title"><span class="hw">Vintage /</span> <span class="hw">Y2K</span></h1></div>${line(from("508"))}</div>`;
     return `<div class="hero-all">
         <div class="ht"><h1 class="hero-title"><b class="hl">732</b> <span>×</span> <b class="hr">508</b></h1></div>${line(`<b>${esc(SIDES["732"].owner)}</b> + <b>${esc(SIDES["508"].owner)}</b>`)}</div>`;
+  }
+
+  // The chrome title and the charm cost the graphics chip a fifth of a second the first time they are drawn, which used to
+  // land right on the reveal. Draw them once behind the map while the page is still loading.
+  function warmHero() {
+    if (REDUCE || view !== "map") return;
+    const w = document.createElement("div");
+    w.setAttribute("aria-hidden", "true"); w.inert = true;
+    w.style.cssText = "position:absolute;inset:0;overflow:hidden;pointer-events:none";
+    w.innerHTML = `<section class="hero">${heroHTML("732")}</section>`;
+    $("#landing").prepend(w);
+    setTimeout(() => w.remove(), 900);
   }
 
   function setSide(side, force) {
@@ -427,8 +500,9 @@
   $("#rail").addEventListener("click", e => {
     const b = e.target.closest(".brand"); if (!b) return;
     if ("all" in b.dataset) { st.cat = "All"; st.brand = ""; }
-    else if (b.dataset.cat) st.cat = b.dataset.cat === st.cat ? "All" : b.dataset.cat;   // tapping the active chip again clears it
-    else st.brand = b.dataset.brand === st.brand ? "" : b.dataset.brand;
+    // one chip at a time, so two chips can never add up to nothing; tapping the active one again clears it
+    else if (b.dataset.cat) { st.cat = b.dataset.cat === st.cat ? "All" : b.dataset.cat; st.brand = ""; }
+    else { st.brand = b.dataset.brand === st.brand ? "" : b.dataset.brand; st.cat = "All"; }
     markFilters(); renderGrid(true);
   });
   function filterPanel(open) { $("#filters").classList.toggle("open", open); $("#filterBtn").setAttribute("aria-expanded", open); }
@@ -438,9 +512,9 @@
   let qt; $("#search").addEventListener("input", e => { clearTimeout(qt); qt = setTimeout(() => { st.q = e.target.value.trim().toLowerCase(); markFilters(); renderGrid(); }, 120); });
 
   // ---- featured piece: the one marked featured, else the priciest one you can buy. Steps aside for filters and search. ----
-  function featuredFor() {
-    if (st.brand || st.cat !== "All" || st.size || st.q) return null;
-    const pool = avail(st.side).filter(i => i.status === "available" && i.photos?.[0]);
+  function featuredFor() { return st.brand || st.cat !== "All" || st.size || st.q ? null : featuredOn(st.side); }
+  function featuredOn(side) {
+    const pool = avail(side).filter(i => i.status === "available" && i.photos?.[0]);
     const newest = (a, b) => (b.created_at || "").localeCompare(a.created_at || "");
     return pool.filter(i => i.featured).sort(newest)[0] || pool.sort((a, b) => (+b.price || 0) - (+a.price || 0) || newest(a, b))[0] || null;
   }
@@ -450,10 +524,14 @@
     if (!i || (!fresh && el.firstElementChild?.dataset.id === String(i.id))) return i;
     const mark = st.side === "all" ? `<span class="side-mark t${esc(i.side)}">${esc(i.side)}</span>` : "";
     const photo = (p, alt) => `<img src="${esc(pic(p, "P7"))}" alt="${esc(alt)}" decoding="async" referrerpolicy="no-referrer">`;
-    const cut = cutFor(i);
+    const cut = cutFor(i), back = otherSide(i);
     el.innerHTML = `<article class="feat-card" data-id="${esc(i.id)}">
-      <div class="card-img${cut ? " cut" : ""}" style="--tilt:${cut ? 0 : -1}deg">${mark}${cut ? `<img src="${cut}" data-full="${esc(pic(i.photos[0], "P7"))}" alt="${esc(i.title)}" decoding="async">` : photo(i.photos[0], i.title)}</div>
-      ${i.photos[1] ? `<div class="card-img feat-2" style="--tilt:.8deg" aria-hidden="true">${photo(i.photos[1], "")}</div>` : ""}
+      <div class="feat-stage">${mark}
+        <div class="feat-pair">
+          <div class="card-img${cut ? " cut" : ""}" style="--tilt:0deg">${cut ? `<img src="${cut}" data-full="${esc(pic(i.photos[0], "P7"))}" alt="${esc(i.title)}${back ? ", " + back.main.toLowerCase() : ""}" decoding="async">` : photo(i.photos[0], i.title)}</div>
+          ${back ? `<div class="card-img cut feat-2" style="--tilt:0deg"><img src="${back.src}" data-full="${esc(pic(back.full, "P7"))}" alt="${esc(i.title)}, ${back.name.toLowerCase()}" decoding="async"></div>` : ""}
+        </div>
+      </div>
       <div class="feat-info">
         <p class="feat-k">Featured piece</p>
         <h2>${esc(i.title).replace(/\//g, "/<wbr>")}</h2>
@@ -461,7 +539,54 @@
         <p class="feat-price">${money(i.price)}</p>
         <button class="btn primary">See this piece</button>
       </div></article>`;
+    band(false); trimFeat();
     return i;
+  }
+  // the printed band behind the featured piece: crosses on black (or silver) for 732 and All, reworked denim for 508
+  function band(pale) {
+    const el = $("#feat"), s = st.side === "508" ? "508" : "732";
+    el.classList.toggle("pale", !!pale && s === "732");
+    el.style.setProperty("--print", s === "508" ? 'url("denim.webp")' : pale ? DCFX.printURI("#c9cccf", "#babdc0") : DCFX.printURI("#161617", "#262628"));
+  }
+  // the denim is a ready-made picture (drawing it live made the 508 reveal stutter), fetched before anyone heads there
+  const denim = new Image();
+  setTimeout(() => { denim.src = "denim.webp"; denim.decode?.().catch(() => {}); }, 600);
+  // Trim a cutout to the piece itself: how much of its picture is empty above (t) and below (f) it, and whether the piece is
+  // dark. Measured off the main thread, for both sides' featured pieces as soon as the inventory is in, so nothing is left to
+  // work out during a transition.
+  const TRIM = {};
+  const measure = src => TRIM[src] || (TRIM[src] = (async () => {
+    const w = 80, h = 100, r = { t: 0, f: 0, dark: false };
+    try {
+      const bmp = await createImageBitmap(await (await fetch(src)).blob(), { resizeWidth: w, resizeHeight: h });
+      const cv = document.createElement("canvas"), g = cv.getContext("2d", { willReadFrequently: true });
+      cv.width = w; cv.height = h; g.drawImage(bmp, 0, 0);
+      const px = g.getImageData(0, 0, w, h).data, row = y => { let n = 0; for (let x = 0; x < w; x++) n += px[(y * w + x) * 4 + 3] > 90; return n > 1; };
+      while (r.t < 45 && !row(r.t)) r.t++;
+      while (r.f < 45 && !row(h - 1 - r.f)) r.f++;
+      let light = 0, seen = 0;
+      for (let p = 0; p < px.length; p += 4) if (px[p + 3] > 200) { light += px[p] * .3 + px[p + 1] * .59 + px[p + 2] * .11; seen++; }
+      r.dark = seen > 0 && light / seen < 78;   // would sink into the black band, so it gets the light one
+    } catch (err) {}
+    return TRIM[src].done = r;
+  })());
+  function warmFeat() {
+    ["732", "508", "all"].forEach(side => {
+      const i = featuredOn(side), back = i && otherSide(i);
+      if (i && cutFor(i)) measure(cutFor(i));
+      if (back) measure(back.src);
+    });
+  }
+  function trimFeat() {
+    document.querySelectorAll("#feat .card-img.cut").forEach(box => {
+      const src = box.querySelector("img").getAttribute("src");
+      const set = r => {
+        if (!box.isConnected) return;
+        box.style.setProperty("--top", r.t / 100); box.style.setProperty("--foot", r.f / 100);
+        if (!box.classList.contains("feat-2")) band(r.dark);
+      };
+      const m = measure(src); m.done ? set(m.done) : m.then(set);
+    });
   }
   // a cutout that can't load falls back to the normal photo
   $("#store").addEventListener("error", e => {
@@ -478,10 +603,7 @@
 
   function filtered() {
     let list = avail(st.side);
-    if (st.brand) {
-      const defs = [...(BRANDS["732"] || []), ...(BRANDS["508"] || [])].filter(b => b.name === st.brand);
-      list = list.filter(i => defs.some(b => (st.side === "all" ? i.side === b.side : true) && b.re.test(brandText(i))));
-    }
+    if (st.brand) list = list.filter(i => chipsOf(i).includes(st.brand));
     if (st.cat !== "All") list = list.filter(i => (i.category || "Other") === st.cat);
     if (st.size) list = list.filter(i => sizeGroups(i).includes(st.size));
     if (st.q) list = list.filter(i => `${i.title} ${i.brand} ${i.category} ${i.description}`.toLowerCase().includes(st.q));
@@ -623,9 +745,8 @@
     const feat = featuredFor(), list = filtered().filter(i => i !== feat), grid = $("#grid"), empty = $("#empty");
     empty.hidden = list.length > 0 || !!feat;
     // nothing to show: a brand you're out of turns into an invitation to DM instead of a dead end
-    const what = st.brand + (st.cat !== "All" ? " " + st.cat.toLowerCase() : "");
-    empty.innerHTML = st.brand && !list.length
-      ? `No ${esc(what)} right now. <a href="${DM_URL}" target="_blank" rel="noopener">DM us what you're looking for →</a> We find pieces all the time.`
+    empty.innerHTML = st.brand && !list.length && !st.size && !st.q
+      ? `No ${esc(st.brand)} right now. <a href="${DM_URL}" target="_blank" rel="noopener">DM us what you're looking for →</a> We find pieces all the time.`
       : `Nothing here right now. New pieces go up all the time, <a href="${DM_URL}" target="_blank" rel="noopener">DM us what you're looking for →</a>`;
     if (!morph || REDUCE || !grid.children.length) {
       renderFeat(!morph);
@@ -897,7 +1018,6 @@
     const photos = (i.photos || []).filter(Boolean);
     $("#galTrack").innerHTML = photos.map((p, n) => `<img src="${esc(pic(p, "P7"))}" alt="${esc(i.title)}, photo ${n + 1}" referrerpolicy="no-referrer"${n ? ' loading="lazy"' : ""}>`).join("");
     $("#galThumbs").innerHTML = photos.length > 1 ? photos.map((p, n) => `<button data-n="${n}" class="${n ? "" : "on"}" aria-label="Photo ${n + 1}"><img src="${esc(pic(p, "P4"))}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join("") : "";
-    $("#galTrack").scrollLeft = 0;
     $("#mSide").innerHTML = `${esc(i.brand || "")}${i.brand ? " · " : ""}from <b>${esc(s?.owner || "")}</b>'s side (${esc(i.side)})`;
     $("#mTitle").textContent = i.title || "";
     $("#mPrice").textContent = i.status === "sold" ? "Sold" : money(i.price);
@@ -931,6 +1051,7 @@
     if (st.side === "all" || view === "map") theme(i.side);
     const m = $("#modal");
     m.hidden = false;
+    $("#galTrack").scrollLeft = 0;   // only works once the popup is showing: a hidden gallery keeps the last piece's position
     m.querySelectorAll(".modal-back, .modal-card, .m-info > *").forEach(el => { el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; });
     lockScroll(true);
     modalOpen = true;
@@ -1324,8 +1445,8 @@
   // ======================= BOOT =======================
   // one site-wide free-shipping line instead of a tag on every piece
   if ((C.SHIPPING || {}).free_over) $("#shipStrip").textContent = `Free shipping on orders $${C.SHIPPING.free_over}+`;
-  map = buildMap();
-  DC.list().then(items => { ITEMS = items || []; computeJustSold(); }).catch(err => { console.error("Inventory failed to load", err); ITEMS = []; })
+  map = buildMap(); warmHero();
+  DC.list().then(items => { ITEMS = (items || []).map(i => ({ ...i, photos: (i.photos || []).filter(p => !(C.HIDE_PHOTOS || []).some(h => String(p).includes(h))) })); computeJustSold(); warmFeat(); }).catch(err => { console.error("Inventory failed to load", err); ITEMS = []; })
     .then(() => {
       // ?i=<code> share links (a query survives Instagram's redirect and skips a cached old page): turn into #/i/<code>
       const q = new URLSearchParams(location.search).get("i");
