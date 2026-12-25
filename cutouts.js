@@ -28,7 +28,9 @@ window.DC_OTHER_SIDE = {
   "dc038447": ["5348944201_d0a71e7e69b746e790bcb051c298a270", "Back", "Front"],
   "65b01db0": ["5349066971_b4f67ccec8be4a5abaa343e8d3685201", "Side", "Front"],
   "ddea9c3a": ["5172791490_aca05d25c5dd44c6b6e882faa0691028", "Back", "Front"],
-  "0303ad90": ["-c26892b8"]
+  "0303ad90": ["-c26892b8"],
+  "9ec948c8": ["5577440347_4df7e2cf0fbd4363b88f790bb5b0d5eb", "Back", "Front"],
+  "dc977d02": ["5577439648_b434096994a64a269fc1f3d5b37d0202", "Back", "Front"]
 };
 // Pieces with a cutout (no background) in /cutouts. Key: first 8 characters of the item id. Value: the main photo it was
 // made from, so if the main photo changes the site goes back to the normal photo until a new cutout is made.
@@ -59,5 +61,7 @@ window.DC_CUTOUTS = {
   "37b22e58": "5569873557_0e7f876900504f7682497ac5c094fede",
   "eb519beb": "5569864879_f856ccf840454fe182579a222af9dcbd",
   "d266c830": "5565011338_9f8d105660d649c081f0b6601f7bc177",
-  "c74035be": "5570638885_2d885e3eab63493bb5b56f248534e1ce"
+  "c74035be": "5570638885_2d885e3eab63493bb5b56f248534e1ce",
+  "9ec948c8": "5577440155_32c2a18501be4256b200f58031557fac",
+  "dc977d02": "5577439358_77b8c54bb1e24f1a8fd01c16ce3060b4"
 };
