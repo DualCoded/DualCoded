@@ -64,31 +64,34 @@
     const world = svg.append("g").attr("transform", "translate(0,0) scale(1)");
     const gWater = world.append("rect").attr("class", "water");
     const gStates = world.append("g");
-    const gNames = world.append("g");
-    const gCities = world.append("g");
     const gRoute = world.append("g");
     const gMarkers = world.append("g");
 
-    const bbox = { type: "MultiPoint", coordinates: [[-76.4, 39.1], [-69.7, 43.5]] };
-    const CITIES = [
-      { n: "Boston", lat: 42.3601, lon: -71.0589, dx: -7, anchor: "end" },
-      { n: "Providence", lat: 41.824, lon: -71.4128, dx: -7, anchor: "end" },
-      { n: "Hartford", lat: 41.7658, lon: -72.6734, dx: 7, anchor: "start" },
-      { n: "New York", lat: 40.7128, lon: -74.006, dx: 7, anchor: "start" },
-    ];
-    const NAMES = { "34": "New Jersey", "36": "New York", "42": "Pennsylvania", "09": "Conn.", "25": "Massachusetts", "50": "Vermont", "33": "N.H." };
     const miles = Math.round(d3.geoDistance([SIDES["732"].lon, SIDES["732"].lat], [SIDES["508"].lon, SIDES["508"].lat]) * 3959);
-    let proj, path, W, H, mobile, states = null, hovered = null;
+    let proj, path, W, H, mobile, tight, heap, states = null, hovered = null;
 
-    function layout() {
+    function layout(quiet) {
       W = innerWidth; H = innerHeight; mobile = W < 760;
       svg.attr("viewBox", `0 0 ${W} ${H}`);
-      const ext = mobile ? [[14, 200], [W - 14, H - 170]] : [[W * 0.3, 80], [W - 60, H - 70]];
-      proj = d3.geoMercator().fitExtent(ext, mobile ? { type: "MultiPoint", coordinates: [[-75.1, 39.6], [-69.8, 42.9]] } : bbox);
+      // from the bottom up: the bin's front, the heap of clothes, and the map in what's left
+      const top = $(".land-copy").getBoundingClientRect().bottom, nav = $("#landSides").getBoundingClientRect(), foot = mobile ? nav.bottom + 14 : H;
+      const lip = mobile ? 48 : 60, base = mobile ? nav.top - 8 - lip : foot - lip, high = mobile ? Math.max(140, Math.min(280, H * .3)) : Math.max(170, H * .38);
+      heap = { base, high, low: mobile ? high * .84 : Math.max(90, Math.min(high * .74, base - nav.bottom - 22)), w: Math.min(W * (mobile ? .36 : .155), high * .78, 330) };
+      $("#bin").style.cssText = `top:${base}px;--lip:${lip}px`;
+      const low = base - high - 8;
+      tight = mobile;   // phones: just the codes next to the pins
+      const [x0, x1, y0] = mobile ? [46, W - 84, top + 30] : [Math.max(W * .4, nav.right + 150), W - 180, 96], slope = .73;   // slope: how much the way from 732 to 508 climbs
+      let dx = x1 - x0;
+      while (dx > 60 && y0 + slope * dx + (mobile ? 22 : 80) > low) dx -= 4;
+      [gMarkers, gRoute].forEach(g => g.style("visibility", dx < 84 ? "hidden" : null));
+      const spare = Math.max(0, low - (y0 + slope * dx + (mobile ? 22 : 80))), l = x0 + (x1 - x0 - dx) / 2, t = y0 + spare * .5;
+      proj = d3.geoMercator().fitExtent([[l, t], [l + dx, t + slope * dx]], { type: "MultiPoint", coordinates: ["732", "508"].map(k => [SIDES[k].lon, SIDES[k].lat]) });
       path = d3.geoPath(proj);
       render();
-      justIn(null);
+      if (ITEMS.length && !quiet) justIn(null);
     }
+
+    const ends = () => ["732", "508"].map(k => proj([SIDES[k].lon, SIDES[k].lat]));
 
     function render() {
       gWater.attr("x", -W * 10).attr("y", -H * 10).attr("width", W * 21).attr("height", H * 21);
@@ -97,26 +100,14 @@
         const near = states.filter(d => { const [[x0, y0], [x1, y1]] = path.bounds(d); return x1 > -W * .15 && x0 < W * 1.15 && y1 > -H * .15 && y0 < H * 1.15; });
         gStates.selectAll("path").data(near, d => d.id).join("path")
           .attr("class", d => "state" + (d.id === "25" || d.id === "34" ? " home" : "")).attr("d", path);
-        gNames.selectAll("text").data(states.filter(d => NAMES[d.id] && !(mobile && d.id !== "34" && d.id !== "25")), d => d.id)
-          .join("text").attr("class", "state-name").text(d => NAMES[d.id])
-          .attr("transform", d => {
-            const c = d.id === "36" ? proj([-75.2, 42.3]) : d.id === "34" ? proj([-74.65, 39.75]) : d.id === "25" ? proj([-72.2, 42.47]) : path.centroid(d);
-            return `translate(${c})`;
-          });
       }
-      gCities.selectAll("g").data(CITIES).join(enter => {
-        const g = enter.append("g").attr("class", "city");
-        g.append("circle").attr("r", 1.8); g.append("text").attr("dy", 3.5); return g;
-      }).attr("transform", d => `translate(${proj([d.lon, d.lat])})`)
-        .each(function (d) { d3.select(this).select("text").attr("dx", d.dx).attr("text-anchor", d.anchor).text(d.n); });
 
-      const a = proj([SIDES["732"].lon, SIDES["732"].lat]), b = proj([SIDES["508"].lon, SIDES["508"].lat]);
-      const dx = b[0] - a[0], dy = b[1] - a[1], cx = (a[0] + b[0]) / 2 + dy * .22, cy = (a[1] + b[1]) / 2 - dx * .22;
+      const [a, b] = ends(), dx = b[0] - a[0], dy = b[1] - a[1], cx = (a[0] + b[0]) / 2 + dy * .22, cy = (a[1] + b[1]) / 2 - dx * .22;
       gRoute.selectAll("path").data([0]).join("path").attr("class", "route").attr("d", `M${a[0]},${a[1]} Q${cx},${cy} ${b[0]},${b[1]}`);
-      gRoute.selectAll("text").data([0]).join("text").attr("class", "route-lbl")
-        .attr("x", (a[0] + 2 * cx + b[0]) / 4 + (mobile ? -40 : -60)).attr("y", (a[1] + 2 * cy + b[1]) / 4 - 6).text(`${miles} miles apart`);
+      gRoute.selectAll("text").data([0]).join("text").attr("class", "route-lbl").attr("text-anchor", "middle")
+        .attr("x", (a[0] + b[0]) / 2 + dx * .16).attr("y", (a[1] + b[1]) / 2 + 18).text(`${miles} miles apart`).style("display", dx < 180 ? "none" : null);
 
-      const code = mobile ? 54 : 76;
+      const code = tight ? 34 : mobile ? 54 : 76;
       gMarkers.selectAll("g.marker").data(["732", "508"], d => d).join(enter => {
         const g = enter.append("g").attr("class", "marker").attr("tabindex", 0).attr("role", "button")
           .attr("aria-label", d => `${d}: ${SIDES[d].owner}, ${SIDES[d].name}`);
@@ -139,7 +130,7 @@
         });
         const lbl = inner.append("g").attr("class", "lbl");
         lbl.append("text").attr("class", "code").text(d => d);
-        lbl.append("text").attr("class", "who").text(d => `${SIDES[d].owner} · ${SIDES[d].place}`);
+        lbl.append("text").attr("class", "who");
         lbl.append("text").attr("class", "what").text(d => d === "732" ? "Streetwear, artist merch" : "Vintage, Y2K, workwear");
         lbl.append("text").attr("class", "go").attr("fill", d => d === "508" ? "#d9894a" : "#e6e6e6").text(d => `Enter ${d} →`);
         g.on("mouseenter", (e, d) => hover(d)).on("mouseleave", () => hover(null))
@@ -150,15 +141,16 @@
         .each(function (d) {
           const g = d3.select(this);
           let anchor, x, y;
-          if (mobile) { anchor = d === "508" ? "end" : "start"; x = d === "508" ? 14 : -10; y = d === "508" ? -64 : 66; }
+          if (tight) { anchor = "start"; x = d === "508" ? 22 : -16; y = d === "508" ? 12 : -26; }
+          else if (mobile) { anchor = d === "508" ? "end" : "start"; x = d === "508" ? 24 : -34; y = -62; }
           else if (d === "508") { anchor = "start"; x = 30; y = 26; }
           else { anchor = "end"; x = -30; y = 26; }
           g.selectAll(".lbl text").attr("text-anchor", anchor).attr("x", x);
           g.select(".code").attr("y", y).style("font-size", code + "px");
-          g.select(".who").attr("y", y + 22);
+          g.select(".who").text(mobile ? SIDES[d].place : `${SIDES[d].owner} · ${SIDES[d].place}`).attr("y", y + 22).style("display", tight ? "none" : null);
           g.select(".what").attr("y", y + 40);
           g.select(".go").attr("y", y + 62).style("display", mobile ? "none" : null);
-          if (mobile) { g.select(".what").style("display", "none"); }
+          g.select(".what").style("display", mobile ? "none" : null);
         });
     }
 
@@ -167,55 +159,191 @@
       gStates.selectAll("path").classed("hot-508", d => side === "508" && d.id === "25").classed("hot-732", d => side === "732" && d.id === "34");
     }
 
-    // ---- "Just in": each side's newest pieces pop out of its pin as polaroids ----
-    // fans are offsets from the pin in polaroid widths (+ tilt), aimed at open space:
-    // desktop: 732 down-right over the Atlantic, 508 up-left over Massachusetts; phone: 732 right, 508 below Cape Cod
-    const FANS = {
-      desk: { "732": [[0.55, 0.55, -8], [1.55, 0.95, 5], [2.5, 0.45, -3]], "508": [[-2.5, -1.6, -4], [-1.5, -2.0, 5], [-0.5, -1.55, -6]] },
-      phone: { "732": [[1.15, -0.2, -7], [2.2, 0.1, 6]], "508": [[0.03, 1.5, 5], [0.85, 1.25, -6]] },
-    };
-    const polaLayer = document.createElement("div"); polaLayer.className = "pola-layer";
-    $("#landing").appendChild(polaLayer);
-    polaLayer.addEventListener("click", e => {
-      const p = e.target.closest(".pola"); if (!p || e.metaKey || e.ctrlKey || e.shiftKey) return;   // modifier-click keeps the plain link
-      e.preventDefault(); openItemNav(p.dataset.id, p);   // the popup opens over the map; closing lands back here
-    });
-    function justIn(delay) {   // delay: ms before they pop out; null = place without animating
-      const fans = FANS[mobile ? "phone" : "desk"], w = mobile ? 60 : 96;
-      const newest = side => avail(side).filter(i => i.photos?.[0]).sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
-      let html = "";
-      const pops = [];
-      ["732", "508"].forEach(side => {
-        const [px, py] = proj([SIDES[side].lon, SIDES[side].lat]);
-        const list = newest(side).slice(0, fans[side].length);
-        list.forEach((it, k) => {
-          const [fx, fy, r] = fans[side][k], x = px + fx * w - w / 2, y = py + fy * w - w / 2;
-          html += `<a class="pola" data-id="${esc(it.id)}" data-side="${side}" href="#/item/${encodeURIComponent(it.id)}" aria-label="New: ${esc(it.title)}, ${money(it.price)}"
-            style="left:${x}px;top:${y}px;width:${w}px;--r:${r}deg;--tilt:${r}deg;z-index:${k + 1}">${side === "508" ? '<i class="pola-tape"></i>' : ""}<img src="${esc(pic(it.photos[0], "P5"))}" alt="" decoding="async" referrerpolicy="no-referrer"><span><b>$${Math.round(+it.price)}</b><small>new</small></span></a>`;
-          pops.push([px - x - w / 2, py - y - w / 2, side === "508" ? 260 : 0, k, r]);
-        });
-        if (list.length && !mobile) {   // a quiet label over the highest polaroid, clear of the pin
-          const [fx, fy] = fans[side].slice(0, list.length).reduce((a, b) => (b[1] < a[1] ? b : a));
-          html += `<span class="pola-label" style="left:${px + fx * w - w / 2}px;top:${py + fy * w - w / 2 - 20}px">Just in</span>`;
+    // ---- The bins: every piece for sale in one heap. Push it around with the mouse, grab a piece and toss it, tap one to open
+    //      it, or Dig to turn the heap over. Pieces are picked by their real outline, not their picture's box. ----
+    const strip = $("#landNew"), digBtn = $("#binDig");
+    let turn = 0, bits = [], seats = [], nTop = 0, raf = 0, last = 0, held = null, over = null, mouse = null;
+    const DPR = Math.min(2, devicePixelRatio || 1), PAD = 24;
+    // the picture with its shadow already in it: moving a heap of live CSS shadows is what would make this lag
+    const BAKED = {};   // kept for the next time the map opens
+    function bake(im, w, dark) {
+      const had = BAKED[im.src]; if (had?.w === w) return had.cv;
+      const cv = document.createElement("canvas"), g = cv.getContext("2d", { willReadFrequently: true }), h = w * 1.25;   // drawn right here, not all at once when first shown
+      cv.width = (w + PAD * 2) * DPR; cv.height = (h + PAD * 2) * DPR; g.scale(DPR, DPR);
+      g.imageSmoothingQuality = "high";
+      if (dark) { g.shadowColor = "rgba(255,255,255,.5)"; g.shadowBlur = 2.5 * DPR; g.drawImage(im, PAD, PAD, w, h); }   // a thin lit edge
+      g.shadowColor = "rgba(0,0,0,.55)"; g.shadowBlur = 13 * DPR; g.shadowOffsetY = 6 * DPR; g.drawImage(im, PAD, PAD, w, h);
+      cv.style.cssText = `position:absolute;left:${-PAD}px;top:${-PAD}px;width:${w + PAD * 2}px;height:${h + PAD * 2}px`;
+      BAKED[im.src] = { w, cv }; return cv;
+    }
+    // where pieces can lie, from the back row (top of the heap) to the front row (half behind the bin's edge)
+    function makeSeats(count) {
+      const { base, high, low, w } = heap, h = w * 1.25;
+      let s = 20; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647, out = [];
+      let rows = [.84, .76, .62].map(k => Math.ceil(W / (w * k)));
+      const all = rows.reduce((a, b) => a + b); if (all > count) { rows = rows.map(r => Math.floor(r * count / all)); rows[2] += count - rows.reduce((a, b) => a + b); }
+      rows.forEach((c, r) => {
+        for (let k = 0; k < c; k++) {
+          const t = (k + .5 + (rnd() - .5) * .5) / c, x = W * (-.02 + 1.04 * t), tall = mobile ? low + (high - low) * Math.sin(Math.PI * t) : low + (high - low) * t;
+          const back = base - tall + h * .4, front = base - h * .16;
+          out.push({ x, y: Math.min(front, back + (front - back) * r / 2) + (rnd() - .5) * h * .1, r: (rnd() - .5) * 58, row: r });
         }
       });
-      polaLayer.innerHTML = html;
-      if (delay == null || REDUCE) return;
-      // each one shoots out of its pin: tiny on the pin, overshoots a touch, settles at its tilt
-      polaLayer.querySelectorAll(".pola").forEach((el, n) => {
-        const [dx, dy, extra, k, r] = pops[n];
-        el.animate([
-          { transform: `translate(${dx}px,${dy}px) rotate(0deg) scale(.15)`, opacity: 0 },
-          { transform: `translate(0,-6px) rotate(${r * 1.6}deg) scale(1.04)`, opacity: 1, offset: .7 },
-          { transform: `rotate(${r}deg)`, opacity: 1 },
-        ], { duration: 700, delay: delay + extra + k * 130, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+      nTop = rows[2]; return out;
+    }
+    const surface = x => { const t = Math.max(0, Math.min(1, x / W)), l = heap; return l.base - (mobile ? l.low : l.low + (l.high - l.low) * t) + l.w * .5; };
+    function seat(p, n) {   // n: place in the heap, 0 = deepest; the ones without a seat wait down in the bin
+      const s = seats[n - (bits.length - seats.length)]; p.n = n; p.in = !!s;
+      p.home = s ? { ...s } : { x: p.x || W / 2, y: heap.base + heap.w, r: 0 };
+      p.el.tabIndex = s ? 0 : -1; p.el.classList.toggle("show", !!s && s.row === 2 && n % 3 === 0);
+    }
+    const put = p => { p.el.style.transform = `translate3d(${(p.x - heap.w / 2).toFixed(1)}px,${(p.y - heap.w * .625).toFixed(1)}px,0) scale(${p.s.toFixed(3)})`; p.ci.style.setProperty("--tilt", p.r.toFixed(2) + "deg"); };
+    const lift = () => held || over;
+    function goal(p) {
+      if (p === held) return { x: held.gx, y: held.gy, r: Math.max(-28, Math.min(28, p.vx * .02)) + p.home.r * .3, s: 1.1 };
+      const h = p.home;
+      if (p === over) return { x: h.x, y: h.y - heap.w * (h.row === 2 ? .3 : .22), r: h.r * .25, s: 1.1 };
+      let { x, y } = h;
+      if (mouse && p.in) { const dx = x - mouse.x, dy = y - mouse.y, d = Math.hypot(dx, dy) || 1, R = heap.w * 1.15; if (d < R) { const k = (1 - d / R) * heap.w * .16; x += dx / d * k; y += dy / d * k * .6; } }
+      return { x, y, r: h.r, s: 1 };
+    }
+    function tick(now) {
+      let dt = Math.min(.034, (now - last) / 1000 || .016), busyBits = 0; last = now;
+      for (const p of bits) {
+        if (p.wait > 0) { p.wait -= dt; busyBits++; continue; }
+        const g = goal(p), k = p === held ? 900 : 190, c = p === held ? 52 : 21;
+        for (let n = 0; n < 2; n++) {
+          const h = dt / 2;
+          p.vx += (k * (g.x - p.x) - c * p.vx) * h; p.vy += (k * (g.y - p.y) - c * p.vy) * h; p.vr += (150 * (g.r - p.r) - 15 * p.vr) * h; p.vs += (320 * (g.s - p.s) - 30 * p.vs) * h;
+          p.x += p.vx * h; p.y += p.vy * h; p.r += p.vr * h; p.s += p.vs * h;
+        }
+        const moving = Math.abs(p.vx) + Math.abs(p.vy) > 3 || Math.abs(p.vr) > 2 || Math.abs(g.x - p.x) + Math.abs(g.y - p.y) > .6 || Math.abs(g.s - p.s) > .004;
+        if (moving) { busyBits++; p.still = false; p.el.style.visibility = ""; put(p); }
+        else if (!p.still) { p.still = true; Object.assign(p, g, { vx: 0, vy: 0, vr: 0, vs: 0 }); put(p); if (!p.in) p.el.style.visibility = "hidden"; }
+        if (p.nextZ != null && p.vy >= 0) { p.el.style.zIndex = p.nextZ; p.nextZ = null; }   // sinks in or comes up at the top of its hop
+      }
+      raf = busyBits || held ? requestAnimationFrame(tick) : 0;
+    }
+    function wake() {
+      if (REDUCE) { bits.forEach(p => { Object.assign(p, goal(p), { vx: 0, vy: 0, vr: 0, vs: 0 }); if (p.nextZ != null) { p.el.style.zIndex = p.nextZ; p.nextZ = null; } p.el.style.visibility = p.in ? "" : "hidden"; put(p); }); return; }
+      if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+    }
+    function hit(x, y) {
+      let best = null, z = -1;
+      for (const p of bits) {
+        if (!p.in || p.wait > 0) continue;
+        const at = o => {
+          const a = -o.r * Math.PI / 180, dx = (x - o.x) / o.s, dy = (y - o.y) / o.s, u = (dx * Math.cos(a) - dy * Math.sin(a)) / heap.w + .5, v = (dx * Math.sin(a) + dy * Math.cos(a)) / (heap.w * 1.25) + .5;
+          return u >= 0 && u < 1 && v >= 0 && v < 1 && (!p.mask || p.mask[(v * 100 | 0) * 80 + (u * 80 | 0)]);
+        };
+        // the lifted piece also counts where it was lying, so it doesn't flicker as it rises
+        if (at(p) || (p === over && at({ ...p.home, s: 1 }))) { const q = p === over ? 1e4 : p.n; if (q > z) { z = q; best = p; } }
+      }
+      return best;
+    }
+    function setOver(p) {
+      if (p === over) return;
+      if (over) { over.el.classList.remove("up"); over.el.style.zIndex = over.n; }
+      over = p; if (p) { p.el.classList.add("up"); p.el.style.zIndex = 900; }
+      strip.style.cursor = p ? "grab" : "";
+    }
+    const drop = () => { mouse = null; setOver(null); wake(); };
+    strip.addEventListener("pointermove", e => {
+      if (held) {
+        held.gx = e.clientX - held.ox; held.gy = e.clientY - held.oy;
+        if (Math.hypot(e.clientX - held.sx, e.clientY - held.sy) > 7) held.moved = true;
+        mouse = { x: e.clientX, y: e.clientY };
+      } else if (e.pointerType === "mouse") { mouse = { x: e.clientX, y: e.clientY }; setOver(hit(e.clientX, e.clientY)); }
+      wake();
+    });
+    strip.addEventListener("pointerleave", () => { if (!held) drop(); });
+    strip.addEventListener("pointerdown", e => {
+      if (e.button || held || busy) return;
+      const p = hit(e.clientX, e.clientY); if (!p) return;
+      e.preventDefault(); try { strip.setPointerCapture(e.pointerId); } catch (err) {}
+      setOver(p); held = Object.assign(p, { ox: e.clientX - p.x, oy: e.clientY - p.y, gx: p.x, gy: p.y, sx: e.clientX, sy: e.clientY, moved: false });
+      strip.style.cursor = "grabbing"; wake();
+    });
+    const letGo = e => {
+      if (!held) return;
+      const p = held; held = null; strip.style.cursor = "";
+      if (!p.moved) { if (e.type === "pointerup") openItemNav(p.i.id, p.el); drop(); return; }
+      // it lands where it was thrown, on top of the heap
+      const x = Math.max(heap.w * .3, Math.min(W - heap.w * .3, p.x + p.vx * .16));
+      const rest = bits.filter(b => b !== p).sort((a, b) => a.n - b.n); rest.push(p); rest.forEach((b, n) => { b.n = n; if (b !== p) b.el.style.zIndex = n; });
+      p.home = { x, y: Math.max(surface(x), Math.min(heap.base - heap.w * .3, p.y + p.vy * .05)), r: Math.max(-40, Math.min(40, p.r + p.vx * .012)), row: 2 };
+      p.el.classList.add("show"); over = p; drop();
+    };
+    strip.addEventListener("pointerup", letGo); strip.addEventListener("pointercancel", letGo);
+    strip.addEventListener("click", e => {   // keyboard (Enter on a focused piece); the mouse and fingers go through the outlines above
+      const el = e.target.closest(".ln"); if (!el || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault(); openItemNav(el.dataset.id, el);
+    });
+    strip.addEventListener("focusin", e => { const p = bits.find(b => b.el === e.target); if (p && p.el.matches(":focus-visible")) { setOver(p); wake(); } });
+    strip.addEventListener("focusout", drop);
+    // Dig: the top layer goes to the bottom of the bin and everything under it comes up
+    function dig() {
+      if (!bits.length || held) return;
+      setOver(null);
+      const deep = bits.slice().sort((a, b) => a.n - b.n), up = deep.splice(deep.length - nTop, nTop);
+      [...up, ...deep].forEach((p, n) => {
+        const top = up.includes(p), was = p.in;
+        seat(p, n); if (!was && p.in) { p.x = p.home.x; p.y = heap.base + heap.w * .7; p.still = false; }
+        p.nextZ = n; if (!was) { p.el.style.zIndex = n; p.nextZ = null; }
+        if (was || p.in) { p.vy -= (top ? 1500 : 700) * (.7 + Math.random() * .6) * Math.min(1, heap.w / 200); p.vx += (Math.random() - .5) * (top ? 1500 : 500); p.vr += (Math.random() - .5) * 420; p.wait = REDUCE ? 0 : Math.random() * .09; }
       });
-      polaLayer.querySelectorAll(".pola-label").forEach(el => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: delay + 700, fill: "backwards" }));
+      wake();
+    }
+    digBtn.addEventListener("click", dig);
+
+    function emptyBin() { turn++; cancelAnimationFrame(raf); raf = 0; held = over = mouse = null; bits = []; strip.innerHTML = ""; }
+    async function justIn(delay) {   // delay: ms before they start dropping in; null = place without animating
+      emptyBin(); const mine = turn;
+      const all = avail("all").filter(i => i.status !== "hold" && cutFor(i)).sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)).slice(0, 48);
+      seats = makeSeats(all.length);
+      strip.style.cssText = `top:0;height:${heap.base}px;clip-path:polygon(0 ${heap.base - heap.high - heap.w * .5}px, 100% ${heap.base - heap.high - heap.w * .5}px, 100% 100%, 0 100%)`;
+      const got = (await Promise.all(all.map(async i => {
+        const im = new Image(); im.src = cutFor(i);
+        const m = await Promise.race([Promise.all([measure(cutFor(i)), im.decode()]).then(r => r[0], () => null), new Promise(r => setTimeout(r, 6000, null))]);
+        return m && { i, im, m };
+      }))).filter(Boolean);
+      if (mine !== turn || !got.length) return;
+      seats = makeSeats(got.length);
+      // newest on top, with a dark piece after every two bright ones so they set each other off
+      const dark = got.filter(p => p.m.sinks), bright = got.filter(p => !p.m.sinks), deep = [];
+      while (dark.length || bright.length) deep.unshift(...bright.splice(0, 2), ...dark.splice(0, 1));
+      // a couple of pictures per frame, so preparing them never freezes the page
+      for (let n = 0, t = performance.now(); n < deep.length; n++) {
+        bake(deep[n].im, heap.w, deep[n].m.sinks);
+        if (performance.now() - t > 7) { await new Promise(r => { requestAnimationFrame(r); setTimeout(r, 60); }); t = performance.now(); if (mine !== turn) return; }
+      }
+      // let the page finish starting up (six smooth frames in a row, a second at most), or the first drop would stutter
+      if (delay != null && !REDUCE) {
+        for (let calm = 0, t0 = performance.now(), t = t0; calm < 6 && t - t0 < 1000;) { await new Promise(r => { requestAnimationFrame(r); setTimeout(r, 120); }); const n = performance.now(); calm = n - t < 30 ? calm + 1 : 0; t = n; }
+        if (mine !== turn) return;
+      }
+      const frag = document.createDocumentFragment();
+      bits = deep.map(({ i, im, m }) => {
+        const el = document.createElement("a"); el.className = "ln"; el.dataset.id = i.id; el.dataset.side = i.side; el.href = "#/i/" + shortId(i.id);
+        el.setAttribute("aria-label", `${i.title}, ${money(i.price)}`); el.draggable = false; el.style.width = heap.w + "px"; el.style.setProperty("--tag", Math.max(12, Math.min(20, heap.w * .1)) + "px");
+        el.innerHTML = `<span class="card-img cut"><img src="${cutFor(i)}" alt="" draggable="false"></span><b class="ln-tag">${money(i.price)}</b>`;
+        const ci = el.firstElementChild; ci.prepend(bake(im, heap.w, m.sinks)); frag.append(el);
+        return { i, el, ci, mask: m.mask, vx: 0, vy: 0, vr: 0, vs: 0, s: 1, x: 0, y: 0, r: 0 };
+      });
+      const drops = delay != null && !REDUCE;
+      bits.forEach((p, n) => {
+        seat(p, n); p.el.style.zIndex = n;
+        Object.assign(p, p.home, { s: 1, still: false });
+        if (drops && p.in) { p.y = heap.base - heap.high - heap.w * 1.6 - Math.random() * 200; p.r += (Math.random() - .5) * 120; p.vy = 500; p.wait = delay / 1000 + (n - bits.length + seats.length) * .022; }
+        if (!p.in || (drops && p.in)) p.el.style.visibility = "hidden";
+        put(p);
+      });
+      strip.append(frag); wake();
     }
 
     // Labels and pings step out of the picture while the camera moves: laying out text again at every zoom step is what
     // made the zoom stutter. They fade first, then leave the drawing until the camera is back.
-    const soft = () => [gMarkers.selectAll(".lbl"), gMarkers.selectAll(".rings"), gCities, gRoute, gNames];
+    const soft = () => [gMarkers.selectAll(".lbl"), gMarkers.selectAll(".rings"), gRoute];
     let away = 0, cam = null;
     // The camera move itself is drawn on one canvas under the (then empty) SVG: zooming the SVG made the browser lay out
     // every state outline again on each frame.
@@ -275,7 +403,7 @@
 
     // go: the map gets ready right away (behind the transition) and the camera leaves once this resolves
     async function zoomOut(fromSide, go) {
-      layout();
+      emptyBin(); layout(true);   // the clothes come back once the camera has landed
       gStates.selectAll("path").classed("hot-508", false).classed("hot-732", false);
       clearTimeout(away);
       if (SIDES[fromSide] && !REDUCE) {
@@ -294,10 +422,10 @@
     return { zoomIn, zoomOut, justIn };
   }
 
-  $("#landSides").innerHTML = ["732", "508"].map(s =>
-    `<button data-side="${s}"><b>${s}</b><small>${esc(SIDES[s].owner)} · ${s === "732" ? "Streetwear" : "Vintage / Y2K"}</small></button>`).join("");
-  $("#landSides").addEventListener("click", e => { const b = e.target.closest("button"); if (b) pickSide(b.dataset.side); });
-  $("#shopAll").addEventListener("click", () => pickSide("all"));
+  $("#landSides").addEventListener("click", e => {
+    const b = e.target.closest("a"); if (!b || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault(); pickSide(b.dataset.side);
+  });
 
   // ======================= NAVIGATION =======================
   const fxLabel = s => s === "732" ? "Streetwear" : s === "508" ? "Vintage / Y2K" : "Everything";
@@ -567,10 +695,12 @@
       const cv = document.createElement("canvas"), g = cv.getContext("2d", { willReadFrequently: true });
       cv.width = w; cv.height = h; g.drawImage(bmp, 0, 0);
       const px = g.getImageData(0, 0, w, h).data, row = y => { let n = 0; for (let x = 0; x < w; x++) n += px[(y * w + x) * 4 + 3] > 90; return n > 1; };
+      r.mask = new Uint8Array(w * h); for (let p = 0; p < w * h; p++) r.mask[p] = px[p * 4 + 3] > 90 ? 1 : 0;
       while (r.t < 45 && !row(r.t)) r.t++;
       while (r.f < 45 && !row(h - 1 - r.f)) r.f++;
-      let light = 0, seen = 0;
-      for (let p = 0; p < px.length; p += 4) if (px[p + 3] > 200) { light += px[p] * .3 + px[p + 1] * .59 + px[p + 2] * .11; seen++; }
+      let light = 0, seen = 0, vivid = 0;
+      for (let p = 0; p < px.length; p += 4) if (px[p + 3] > 200) { light += px[p] * .3 + px[p + 1] * .59 + px[p + 2] * .11; vivid += Math.max(px[p], px[p + 1], px[p + 2]); seen++; }
+      r.sinks = seen > 0 && vivid / seen < 90;     // black, charcoal, navy: can't be seen on the map (a bright blue or red can)
       r.dark = seen > 0 && light / seen < 78;   // would sink into the black band, so it gets the light one
     } catch (err) {}
     return TRIM[src].done = r;
@@ -867,25 +997,9 @@
       <span class="ls-line">${stars(r)}<b>${r.toFixed(1)}</b><span class="ls-dim">${s.reviews} reviews</span></span>
       <span class="ls-line"><b>${online}</b> sold online${inPerson ? ` <span class="ls-dim">·</span> <b>${inPerson}</b> in person` : ""}</span></a>`;
     $("#soldCount").innerHTML = `<b>${online}</b> sold online${inPerson ? ` · <b>${inPerson}</b> in person` : ""}`;
-    renderTicker(s.recent);
     heroCounter();
   }
 
-  // reviews ticker along the bottom of the map: real Depop reviews (kept fresh by the sync), loops seamlessly
-  function renderTicker(list) {
-    const el = $("#ticker"); if (!el || !Array.isArray(list)) return;
-    // descriptive reviews read best; one-word ones ("great", "GOOD") only fill in when there are few others
-    const all = list.filter(r => r && r.t && r.t.trim().length > 2);
-    const long = all.filter(r => r.t.trim().length >= 14);
-    const good = (long.length >= 6 ? long : all).slice(0, 20);
-    if (!good.length) { el.hidden = true; return; }
-    const one = good.map(r => `<span class="rv"><span class="rv-st" aria-hidden="true">★★★★★</span><q>${esc(r.t)}</q><span class="rv-who">@${esc(r.u)}</span></span>`).join("");
-    el.querySelector(".tk-track").innerHTML = one + `<span aria-hidden="true" class="tk-copy">${one}</span>`;
-    const tr = el.querySelector(".tk-track");
-    tr.style.animationDuration = Math.max(40, Math.round(good.reduce((n, r) => n + r.t.length, 0) / 9)) + "s";   // same reading speed however many reviews
-    el.querySelector(".tk-src").href = C.DEPOP_SHOP;
-    el.hidden = false;
-  }
   renderStats(C.DEPOP_STATS);
   DC.stats().then(s => { if (s) { renderStats(s); if (view === "store") renderSold(); } }).catch(() => {});
 
@@ -1095,7 +1209,7 @@
       const c = flyFrom; flyFrom = null;
       const ci = c && (c.querySelector(".card-img") || c);
       if (ci) { ci.style.visibility = ""; ci.style.transition = ""; ci.style.transform = ""; }
-    } else await flyOut();   // the photo shrinks back into its card or polaroid (when it's on screen)
+    } else await flyOut();   // the photo shrinks back into its card (when it's on screen)
     $("#modal").hidden = true;
     $(".modal-card").style.animation = "";
   }
@@ -1472,7 +1586,7 @@
         history.replaceState(null, "", "#/all"); showStore("all"); thanks();
       }
       else if (SIDES[a] || a === "all") showStore(a);
-      map.justIn(1300);
+      map.justIn(0);
       pruneCart(); saveCart();
     });
 })();

@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,300..900;1,62..125,300..900&family=Permanent+Marker&family=Special+Elite&family=UnifrakturCook:wght@700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=132">
+  <link rel="stylesheet" href="styles.css?v=139">
 </head>
 <body data-theme="map">
 
@@ -32,16 +32,25 @@
       <a class="land-ig" id="landIg" target="_blank" rel="noopener">Instagram ↗</a>
     </header>
 
-    <div class="land-copy">
-      <h1>Dualcoded<br>Supply</h1>
-      <p id="landWho" class="land-stats"></p>
+    <!-- the bin: every piece for sale in a heap you can dig through -->
+    <div class="land-new" id="landNew" aria-label="Dualcoded bins: everything for sale"></div>
+    <div class="bin" id="bin">
+      <p class="bin-tape">dualcoded bins</p>
+      <button class="bin-dig" id="binDig">Dig</button>
     </div>
 
-    <div class="land-sides" id="landSides"></div>
-    <button class="land-all" id="shopAll">See everything</button>
-    <div class="ticker" id="ticker" hidden aria-label="Reviews from Depop buyers">
-      <div class="tk-track"></div>
-      <a class="tk-src" target="_blank" rel="noopener">Depop reviews ↗</a>
+    <div class="land-ui">
+      <div class="land-copy">
+        <h1>Dualcoded<br>Supply</h1>
+        <p class="land-line">Streetwear and vintage, hand-picked by two friends.</p>
+        <p id="landWho" class="land-stats"></p>
+      </div>
+      <!-- real links, so they work even before the scripts have loaded -->
+      <nav class="land-sides" id="landSides" aria-label="Shop">
+        <a data-side="732" href="#/732"><b>Shop Streetwear</b><small>732 · Harrison</small></a>
+        <a data-side="508" href="#/508"><b>Shop Vintage</b><small>508 · Bao</small></a>
+        <a data-side="all" href="#/all"><b>Shop all</b><small>Both sides</small></a>
+      </nav>
     </div>
   </section>
 
@@ -143,13 +152,13 @@
 
   <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
-  <script src="config.js?v=132"></script>
+  <script src="config.js?v=139"></script>
   <script>
     if (window.DC_CONFIG.SUPABASE_URL) document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>');
   </script>
-  <script src="data.js?v=132"></script>
-  <script src="cutouts.js?v=132"></script>
-  <script src="fx.js?v=132"></script>
-  <script src="app.js?v=132"></script>
+  <script src="data.js?v=139"></script>
+  <script src="cutouts.js?v=139"></script>
+  <script src="fx.js?v=139"></script>
+  <script src="app.js?v=139"></script>
 </body>
 </html>
