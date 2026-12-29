@@ -543,8 +543,8 @@ body[data-theme="508"] .m-trust, body[data-theme="508"] .m-offer { font-family: 
 
 /* hover motion only where there's a real mouse: a tap on a phone would leave these stuck on */
 @media (hover: hover) and (pointer: fine) {
-  .marker:hover .lbl { transform: translateY(-4px); }
-  .marker:hover .pin { transform: rotate(-12deg) scale(1.15); }
+  :is(.marker:hover, .marker.hot) .lbl { transform: translateY(-4px); }
+  :is(.marker:hover, .marker.hot) .pin { transform: rotate(-12deg) scale(1.15); }
   .bin-dig:hover { background: #fff; }
   .land-sides [data-side="732"]:hover { background: #fff; } .land-sides [data-side="508"]:hover { background: #f0e2ba; } .land-sides [data-side="all"]:hover { border-color: #fff; }
   .card:hover .card-img img { transform: scale(1.04); }

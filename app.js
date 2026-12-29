@@ -113,6 +113,7 @@
           .attr("aria-label", d => `${d}: ${SIDES[d].owner}, ${SIDES[d].name}`);
         const inner = g.append("g").attr("class", "marker-in").style("animation-delay", (d, i) => (.35 + i * .18) + "s");
         inner.append("circle").attr("class", "hit").attr("r", 46);
+        inner.append("rect").attr("class", "hit");
         inner.each(function (d) {
           const el = d3.select(this);
           // live radar pings behind the pin (three staggered rings, CSS-animated)
@@ -147,6 +148,9 @@
           else { anchor = "end"; x = -30; y = 26; }
           g.selectAll(".lbl text").attr("text-anchor", anchor).attr("x", x);
           g.select(".code").attr("y", y).style("font-size", code + "px");
+          // the whole label can be tapped, not just the pin and the ink of the digits
+          const [hx, hy, hw, hh] = tight ? (d === "508" ? [-30, -30, 108, 60] : [-30, -62, 84, 92]) : d === "508" ? [-30, -40, 200, 134] : [-190, -40, 220, 134];
+          g.select("rect.hit").attr("x", hx).attr("y", hy).attr("width", hw).attr("height", hh);
           g.select(".who").text(mobile ? SIDES[d].place : `${SIDES[d].owner} · ${SIDES[d].place}`).attr("y", y + 22).style("display", tight ? "none" : null);
           g.select(".what").attr("y", y + 40);
           g.select(".go").attr("y", y + 62).style("display", mobile ? "none" : null);
@@ -241,6 +245,14 @@
       }
       return best;
     }
+    // the bin's empty air lies over the 732 pin: what isn't a piece goes through to the map
+    const pinAt = (x, y) => document.elementsFromPoint(x, y).map(e => e.closest(".marker")).find(Boolean);
+    let pinned = null, onPiece = false;
+    function setPin(m) {
+      if (m === pinned) return;
+      pinned?.classList.remove("hot"); pinned = m || null; pinned?.classList.add("hot");
+      hover(m ? d3.select(m).datum() : null); if (!over) strip.style.cursor = m ? "pointer" : "";
+    }
     function setOver(p) {
       if (p === over) return;
       if (over) { over.el.classList.remove("up"); over.el.style.zIndex = over.n; }
@@ -253,13 +265,13 @@
         held.gx = e.clientX - held.ox; held.gy = e.clientY - held.oy;
         if (Math.hypot(e.clientX - held.sx, e.clientY - held.sy) > 7) held.moved = true;
         mouse = { x: e.clientX, y: e.clientY };
-      } else if (e.pointerType === "mouse") { mouse = { x: e.clientX, y: e.clientY }; setOver(hit(e.clientX, e.clientY)); }
+      } else if (e.pointerType === "mouse") { mouse = { x: e.clientX, y: e.clientY }; setOver(hit(e.clientX, e.clientY)); setPin(over ? null : pinAt(e.clientX, e.clientY)); }
       wake();
     });
-    strip.addEventListener("pointerleave", () => { if (!held) drop(); });
+    strip.addEventListener("pointerleave", () => { setPin(null); if (!held) drop(); });
     strip.addEventListener("pointerdown", e => {
       if (e.button || held || busy) return;
-      const p = hit(e.clientX, e.clientY); if (!p) return;
+      const p = hit(e.clientX, e.clientY); onPiece = !!p; if (!p) return;
       e.preventDefault(); try { strip.setPointerCapture(e.pointerId); } catch (err) {}
       setOver(p); held = Object.assign(p, { ox: e.clientX - p.x, oy: e.clientY - p.y, gx: p.x, gy: p.y, sx: e.clientX, sy: e.clientY, moved: false });
       strip.style.cursor = "grabbing"; wake();
@@ -276,7 +288,9 @@
     };
     strip.addEventListener("pointerup", letGo); strip.addEventListener("pointercancel", letGo);
     strip.addEventListener("click", e => {   // keyboard (Enter on a focused piece); the mouse and fingers go through the outlines above
-      const el = e.target.closest(".ln"); if (!el || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const el = e.target.closest(".ln");
+      if (!el && !onPiece) { const m = pinAt(e.clientX, e.clientY); if (m) { setPin(null); pickSide(d3.select(m).datum()); } return; }
+      if (!el || e.metaKey || e.ctrlKey || e.shiftKey) return;
       e.preventDefault(); openItemNav(el.dataset.id, el);
     });
     strip.addEventListener("focusin", e => { const p = bits.find(b => b.el === e.target); if (p && p.el.matches(":focus-visible")) { setOver(p); wake(); } });
